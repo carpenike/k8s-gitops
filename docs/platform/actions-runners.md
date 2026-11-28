@@ -35,7 +35,10 @@ The chart values that the scale sets share live in
 `kubernetes/apps/actions-runner-system/gha-runner-scale-set/app/scale-set`.
 The `*-k8s-build` overlays also include the `build` component: Kata VM
 pods, a privileged runner and dind inside the guest, a `/nix` emptyDir, and
-dind's layers on a memory-backed emptyDir (ADR 0011).
+dind's layers on a memory-backed emptyDir (ADR 0011). The Docker socket
+volume (`dind-sock`) is memory-backed too: Kata 4.x shares a default emptyDir
+over virtio-fs as a separate mount per container, and a unix socket bound in
+one is refused in the other. A tmpfs in the guest is one mount for both.
 Each repository is a Kustomize overlay that sets the HelmRelease name,
 `githubConfigUrl`, and `runnerScaleSetName`. The shared values set
 `githubConfigSecret` to `actions-runner-controller`.
