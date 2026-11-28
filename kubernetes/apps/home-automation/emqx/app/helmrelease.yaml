@@ -54,6 +54,14 @@ spec:
               EMQX_LISTENERS__WS__DEFAULT__ENABLE: "false"
               EMQX_LISTENERS__WSS__DEFAULT__ENABLE: "false"
               EMQX_LISTENERS__SSL__DEFAULT__ENABLE: "false"
+              # Retained MQTT messages (Zigbee2MQTT Home Assistant discovery)
+              # must survive a pod reschedule. The built-in retainer defaults
+              # to RAM and is wiped on recreate; disc stores it on the
+              # existing ceph-block volume at /opt/emqx/data. Changing
+              # storage_type starts with an empty retainer, so Zigbee2MQTT
+              # must be restarted once after EMQX is ready. Later EMQX
+              # restarts keep the retained set.
+              EMQX_RETAINER__BACKEND__STORAGE_TYPE: disc
             envFrom:
               - secretRef:
                   name: emqx
