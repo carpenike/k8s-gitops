@@ -61,10 +61,17 @@ wireless client network `10.30.0.0/16`, and it is the macvlan master for
 `NetworkAttachmentDefinition/vlan30`. The port's untagged network stays
 the server LAN. See `docs/platform/multus.md`.
 
+`all/23-vlan30-ipv6-defrtr.yaml` sets
+`net/ipv6/conf/ens1f0.30/accept_ra_defrtr=0` so VLAN 30 still gets IPv6
+RAs and SLAAC, but does not install an IPv6 default route. IPv6 egress
+stays on `lan0`. VLAN 30 IPv4 and Multus are unchanged. This repo does
+not change the router or the switch. After apply, an existing RA default
+on `ens1f0.30` may linger until it expires and should be dropped on the
+node if it is still there.
+
 The owner applies this machine config to each sled. If `ens1f0.30` does
 not come up, reboot that sled. Each sled's switch port has to carry VLAN
-30 tagged. Leave the native VLAN on the server LAN. This repo does not
-change the switch.
+30 tagged. Leave the native VLAN on the server LAN.
 
 ## Schematic changes
 
@@ -85,6 +92,16 @@ talosctl upgrade --nodes <sled> --image factory.talos.dev/metal-installer/546ddf
 `topf apply` updates the install image in machine config and does not
 boot it. Leave that image and the running schematic in agreement before
 the next tuppr version upgrade. tuppr refuses the roll when they differ.
+
+## Spegel and containerd layers
+
+`all/40-cri-spegel.yaml` is a `CRICustomizationConfig` named `spegel`
+that sets `discard_unpacked_layers = false` on
+`io.containerd.cri.v1.images`. Talos defaults that to true, which
+discards compressed layer blobs after unpack and leaves Spegel unable
+to serve them. Applying or updating the document restarts CRI; a node
+reboot is not required. Images already on a node before the change do
+not grow those blobs back until they are pulled again.
 
 ## Apply
 
