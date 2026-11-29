@@ -78,6 +78,11 @@ spec:
           permissions:
             image: &mcpImage
               # Built by carpenike/mcp .github/workflows/image.yml from main
+              # 51d98d9, 0.93.1: carpenike/mcp#221, the monthly review packet
+              # (finances_review_prepare / _checkin / _preview_record / _record),
+              # Appended-Via attribution and the reserved "Monthly review:" title
+              # on finances_decision_append; #220, meals_pool_status reports the
+              # cookbook. Digest from the image workflow run 46304868597 push log.
               # e883c78, 0.93.0: carpenike/mcp#227, only /mcp/full may declare a
               # HELOC bridge tickler; #226, finances_debt_status and the
               # sentinel call a card revolving only on interest/fees or a
@@ -235,7 +240,7 @@ spec:
               # follows a floating tag and this pins the immutable sha- one,
               # so it is bumped by hand on every release.
               repository: ghcr.io/carpenike/homelab-mcp
-              tag: sha-e883c788fb8bccd9f123b40c38d7ceb2608fdfce@sha256:b508aecfa3408bce585dd760736150d4c795c8a11a4dcf84552867e07a1c015e
+              tag: sha-51d98d9c9e1de3c09b9cf6d2fecd5960f5e6be55@sha256:06bd119c865e8e4ac3cbc4f4bdd2865815bb293952c3a4ebd97e510ba7e06142
             command:
               - /bin/sh
               - -c
@@ -1017,8 +1022,8 @@ spec:
               # Built by carpenike/mcp .github/workflows/image.yml from main
               # (722b4fc, 0.89.0, carpenike/mcp#218). Moves with the app image
               # above. Digest from the image workflow run 46278037514 push log.
-              # Stays on 722b4fc while the app is on e883c78: #222, #223, #225,
-              # #226 and #227 changed no sidecar file.
+              # Stays on 722b4fc while the app is on 51d98d9: #220, #221, #222,
+              # #223, #225, #226 and #227 changed no sidecar file.
               repository: ghcr.io/carpenike/homelab-mcp-actual-sidecar
               tag: sha-722b4fc471e21ee7636f58a4edb23009c3391c52@sha256:20a116676c5486e185e547174179437746c14562f2cbbf1b4497b59fc0c4309c
             env:
