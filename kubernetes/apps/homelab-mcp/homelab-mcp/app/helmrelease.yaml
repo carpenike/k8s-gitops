@@ -78,6 +78,11 @@ spec:
           permissions:
             image: &mcpImage
               # Built by carpenike/mcp .github/workflows/image.yml from main
+              # e883c78, 0.93.0: carpenike/mcp#227, only /mcp/full may declare a
+              # HELOC bridge tickler; #226, finances_debt_status and the
+              # sentinel call a card revolving only on interest/fees or a
+              # carried balance (70-day lookback). Digest from the image
+              # workflow run 46290613408 push log.
               # fce08c5, 0.92.0 (carpenike/mcp#225): the nightly export learns
               # bank-feed age into sync_health_daily and publishes the
               # finance_snapshot_bank_feeds_* gauges the FinanceBankFeed* rules
@@ -230,7 +235,7 @@ spec:
               # follows a floating tag and this pins the immutable sha- one,
               # so it is bumped by hand on every release.
               repository: ghcr.io/carpenike/homelab-mcp
-              tag: sha-fce08c559cd13f39ed177f29b00fd12ea449c78e@sha256:9d2f7ff0578879a30f030cddaa3bbf4289c5748e4b8d3ce0b30b8f3bdd37eacd
+              tag: sha-e883c788fb8bccd9f123b40c38d7ceb2608fdfce@sha256:b508aecfa3408bce585dd760736150d4c795c8a11a4dcf84552867e07a1c015e
             command:
               - /bin/sh
               - -c
@@ -1012,8 +1017,8 @@ spec:
               # Built by carpenike/mcp .github/workflows/image.yml from main
               # (722b4fc, 0.89.0, carpenike/mcp#218). Moves with the app image
               # above. Digest from the image workflow run 46278037514 push log.
-              # Stays on 722b4fc while the app is on fce08c5: #222, #223 and #225
-              # changed no sidecar file.
+              # Stays on 722b4fc while the app is on e883c78: #222, #223, #225,
+              # #226 and #227 changed no sidecar file.
               repository: ghcr.io/carpenike/homelab-mcp-actual-sidecar
               tag: sha-722b4fc471e21ee7636f58a4edb23009c3391c52@sha256:20a116676c5486e185e547174179437746c14562f2cbbf1b4497b59fc0c4309c
             env:
