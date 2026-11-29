@@ -550,7 +550,8 @@ other alert here.
 | `HomelabMcpOauthRefreshReissuedOften` | The lost-response grace re-issued refresh tokens more than twice in a day (info) |
 | `FinanceHeartbeatPingFailing` | A finance job succeeded but could not ping its [off-host dead-man](#off-host-dead-man) |
 | `FinanceHeartbeatNotConfigured` | A finance job has had no dead-man URL for a day (info) |
-| `FinanceBankFeedOverdue` | The export finds a bank feed whose own figures are more than twice its learned update gap old, for 30 minutes |
+| `FinanceBankFeedOverdue` | The export finds a bank feed whose own figures are more than twice its learned update gap old, and older than 72 hours and its cadence line, for 30 minutes |
+| `FinanceBankFeedUnreported` | A linked bank feed was missing from the latest export's SimpleFIN read, for 30 minutes |
 | `FinanceBankFeedAgeUnknown` | The export's feed-age counts have been unreadable or over a day old for 16 hours |
 
 ### Off-host dead-man

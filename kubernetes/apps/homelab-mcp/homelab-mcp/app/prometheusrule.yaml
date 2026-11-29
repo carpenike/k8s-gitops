@@ -449,7 +449,7 @@ spec:
               Compare the durable ingestion report with the export checkpoint.
               A fresh check or an unrelated nightly export does not satisfy
               this watermark. Waiting during a live bank pull is normal.
-    # Freshness and the off-host dead-man (carpenike/mcp heartbeat and export feed age).
+    # Freshness and the off-host dead-man (carpenike/mcp 0.90.0 heartbeat and 0.92.0 export feed age).
     # The heartbeat itself does not go through Prometheus or Alertmanager:
     # the scheduler pings Healthchecks.io after each completed bank pull,
     # nightly export and sent report, and Healthchecks.io pages when the
@@ -497,9 +497,11 @@ spec:
         - alert: FinanceBankFeedOverdue
           # The export learns each feed's rhythm from SimpleFIN balance-date
           # on every run, whoever else reads balances. Overdue means the
-          # bank's own figures are more than twice that feed's usual gap old:
-          # the feed fetches on time but keeps returning old figures, which
-          # last_sync-based freshness cannot see. Only learned rhythms count.
+          # bank's own figures are more than twice that feed's usual gap old,
+          # and older than both 72 hours and the account's declared cadence
+          # line: the feed fetches on time but keeps returning old figures,
+          # which last_sync-based freshness cannot see. Only learned rhythms
+          # count, so weekends and quarterly feeds do not page.
           expr: |
             finance_snapshot_bank_feeds_overdue{namespace="homelab-mcp"} > 0
               and on (instance, job) finance_snapshot_bank_feeds_available{namespace="homelab-mcp"} == 1
@@ -515,6 +517,23 @@ spec:
               export's per-account record is sync_health_daily
               (bank_data_overdue). Reconnect or refresh the account in
               SimpleFin Bridge. Do not force a bank pull to clear it.
+        - alert: FinanceBankFeedUnreported
+          # A linked feed the bank did not report on the latest export. Its
+          # last known figures are still judged for FinanceBankFeedOverdue,
+          # so an outage cannot clear that alert; this one says the feed has
+          # gone silent at all.
+          expr: |
+            finance_snapshot_bank_feeds_unreported{namespace="homelab-mcp"} > 0
+              and on (instance, job) finance_snapshot_bank_feeds_available{namespace="homelab-mcp"} == 1
+          for: 30m
+          labels: *feedAge
+          annotations:
+            summary: "{{ $value }} linked bank feed(s) missing from the latest export"
+            description: >-
+              SimpleFIN returned no row for a linked account (sync_health_daily
+              bank_feed_reported = false). Check the connection in SimpleFin
+              Bridge and the export's degraded reasons. Do not force a bank
+              pull to clear it.
         - alert: FinanceBankFeedAgeUnknown
           # The feed-age counts could not be read, or come from an export
           # more than 26 hours old (the nightly export runs at 05:30, plus
