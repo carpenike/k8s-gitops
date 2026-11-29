@@ -44,7 +44,8 @@ domains:
     roots: [Personal/Finances]
     sensitivity: personal
     owner_agent: steward
-    protected: [Goals.md]
+    # Policy (generated).md is rendered from the finance policy store by homelab-mcp itself; no agent may edit it.
+    protected: [Goals.md, "Policy (generated).md"]
     append_only: [Decisions.md]
   health:
     roots: [Personal/Health]

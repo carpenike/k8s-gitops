@@ -282,6 +282,13 @@ which the Database object declares. A sixth, `homelab_mcp`, holds
 homelab-mcp's own state so more than one replica can serve it: OAuth state,
 consumed preview tokens and the small tool stores (carpenike/mcp #208, #209,
 #213), one schema and one login each. Its owner `homelab_mcp` has no login.
+`homelab_finance` also holds schema `finance_policy`, the homelab-mcp finance
+policy store (versioned policy, ticklers, the planned-spend queue and the
+project slugs), owned by its own login `homelab_finance_policy` and declared
+in the Database object. homelab-mcp creates its tables there and grants
+SELECT on them to `homelab_finance_report`; Grafana and money get nothing,
+because it holds payroll and bill amounts
+([homelab-mcp.md](../apps/homelab-mcp.md#finance-policy-store)).
 
 Every client runs in the cluster and connects to `postgres17-rw` with
 CloudNativePG's default `pg_hba`. Nothing outside the cluster connects, so
@@ -291,7 +298,7 @@ there is no LoadBalancer and no CA to copy anywhere.
 | --- | --- | --- | --- |
 | `schoolhouse` | `schoolhouse` | `schoolhouse_reader` (homelab-mcp), `schoolhouse_grafana` | schoolhouse app; homelab-mcp; Grafana |
 | `lading` | `lading` | `lading_reader` (homelab-mcp, finances export) | lading app; homelab-mcp |
-| `homelab_finance` | `homelab_finance` (the finances export) | `homelab_finance_money` (`money_overview` only), `homelab_finance_report` (`money_overview` and `export_runs`), `homelab_finance_grafana` | homelab-mcp pod; Grafana |
+| `homelab_finance` | `homelab_finance` (the finances export); schema `finance_policy` owned by `homelab_finance_policy` (the finance policy store) | `homelab_finance_money` (`money_overview` only), `homelab_finance_report` (`money_overview` and `export_runs`, and SELECT on the `finance_policy` tables, granted by the store's code), `homelab_finance_grafana` (not `finance_policy`) | homelab-mcp pod; Grafana |
 | `finances_context` | `finances_context` | none; the same role reads and writes | homelab-mcp pod |
 | `meals` | `meals` | none; the same role reads and writes | homelab-mcp pod (server and the nightly refresh) |
 | `homelab_mcp` | `homelab_mcp` (no login); schemas `mcp_oauth`, `mcp_gate`, `mcp_tools` owned by `homelab_mcp_oauth`, `homelab_mcp_gate`, `homelab_mcp_tools` | none; each login reads and writes only its own schema | homelab-mcp pod (server) |
@@ -318,6 +325,7 @@ connects here.
 | `homelab-finance` | `money_password` | `homelab_finance_money` | none (Forge used peer auth) |
 | `homelab-finance` | `report_password` | `homelab_finance_report` | none (Forge used peer auth) |
 | `homelab-finance` | `grafana_db_password` | `homelab_finance_grafana` | `homelab-mcp/grafana_db_password` |
+| `homelab-finance` | `policy_password` | `homelab_finance_policy` | none (new) |
 | `finances-context` | `db_password` | `finances_context` | none (new) |
 | `meals` | `db_password` | `meals` | none (new) |
 | `homelab-mcp-state` | `oauth_password` | `homelab_mcp_oauth` | none (new) |
