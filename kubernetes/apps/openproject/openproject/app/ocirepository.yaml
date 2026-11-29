@@ -1,6 +1,6 @@
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/source.toolkit.fluxcd.io/ocirepository_v1.json
-# Upstream chart (github.com/opf/helm-charts). 13.17.1 ships OpenProject 17.9.6.
+# Upstream chart (github.com/opf/helm-charts). 14.0.0 ships OpenProject 17.9.8; the image stays pinned to 17.9.6 in the HelmRelease values.
 apiVersion: source.toolkit.fluxcd.io/v1
 kind: OCIRepository
 metadata:
@@ -11,7 +11,7 @@ spec:
     mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
     operation: copy
   ref:
-    tag: 13.17.4
+    tag: 14.0.0
   url: oci://ghcr.io/opf/helm-charts/openproject
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/source.toolkit.fluxcd.io/ocirepository_v1.json
