@@ -449,3 +449,109 @@ spec:
               Compare the durable ingestion report with the export checkpoint.
               A fresh check or an unrelated nightly export does not satisfy
               this watermark. Waiting during a live bank pull is normal.
+    # Freshness and the off-host dead-man (carpenike/mcp 0.90.0 heartbeat and 0.92.0 export feed age).
+    # The heartbeat itself does not go through Prometheus or Alertmanager:
+    # the scheduler pings Healthchecks.io after each completed bank pull,
+    # nightly export and sent report, and Healthchecks.io pages when the
+    # pings stop, so it still works when this cluster, its Prometheus or
+    # Forge's Alertmanager is down. These rules only watch that the ping path
+    # itself works. Nothing here names Forge, so the group moves unchanged
+    # when Alertmanager moves into the cluster.
+    - name: homelab-mcp-finance-freshness
+      rules:
+        - alert: FinanceHeartbeatPingFailing
+          # Set by `homelab-finances-runtime heartbeat` on each attempt; the
+          # job itself succeeded (the crontab only pings after success), so
+          # Healthchecks.io will report this job late even though it ran.
+          expr: |
+            finance_heartbeat_configured{namespace="homelab-mcp"} == 1
+              and on (instance, job, check) finance_heartbeat_last_ping_ok{namespace="homelab-mcp"} == 0
+          for: 5m
+          labels:
+            severity: low
+            service: finance-deadman
+            category: finance
+          annotations:
+            summary: "The {{ $labels.check }} job ran but could not ping its dead-man"
+            description: >-
+              Healthchecks.io will mark this check late although the job
+              completed. Check the scheduler log for the heartbeat's fixed
+              error code, the worker's egress to hc-ping.com, and the URL in
+              the 1Password item homelab-mcp-heartbeat. Do not re-run the job
+              to produce a ping.
+        - alert: FinanceHeartbeatNotConfigured
+          # Until the Healthchecks.io checks exist nothing off-host notices a
+          # dead scheduler or cluster (finance gap report, 2026-11-29).
+          expr: finance_heartbeat_configured{namespace="homelab-mcp"} == 0
+          for: 1d
+          labels:
+            severity: info
+            service: finance-deadman
+            category: finance
+          annotations:
+            summary: "The {{ $labels.check }} job has no off-host dead-man"
+            description: >-
+              Create the Healthchecks.io check and put its ping URL in the
+              1Password item homelab-mcp-heartbeat
+              (docs/apps/homelab-mcp.md, "Off-host dead-man").
+        - alert: FinanceBankFeedOverdue
+          # The export learns each feed's rhythm from SimpleFIN balance-date
+          # on every run, whoever else reads balances. Overdue means the
+          # bank's own figures are more than twice that feed's usual gap old,
+          # and older than both 72 hours and the account's declared cadence
+          # line: the feed fetches on time but keeps returning old figures,
+          # which last_sync-based freshness cannot see. Only learned rhythms
+          # count, so weekends and quarterly feeds do not page.
+          expr: |
+            finance_snapshot_bank_feeds_overdue{namespace="homelab-mcp"} > 0
+              and on (instance, job) finance_snapshot_bank_feeds_available{namespace="homelab-mcp"} == 1
+          for: 30m
+          labels: &feedAge
+            severity: low
+            service: finance-ingestion
+            category: finance
+          annotations:
+            summary: "{{ $value }} bank feed(s) keep returning old figures"
+            description: >-
+              finances_sync_status shows each account's bank_data; the
+              export's per-account record is sync_health_daily
+              (bank_data_overdue). Reconnect or refresh the account in
+              SimpleFin Bridge. Do not force a bank pull to clear it.
+        - alert: FinanceBankFeedUnreported
+          # A linked feed the bank did not report on the latest export. Its
+          # last known figures are still judged for FinanceBankFeedOverdue,
+          # so an outage cannot clear that alert; this one says the feed has
+          # gone silent at all.
+          expr: |
+            finance_snapshot_bank_feeds_unreported{namespace="homelab-mcp"} > 0
+              and on (instance, job) finance_snapshot_bank_feeds_available{namespace="homelab-mcp"} == 1
+          for: 30m
+          labels: *feedAge
+          annotations:
+            summary: "{{ $value }} linked bank feed(s) missing from the latest export"
+            description: >-
+              SimpleFIN returned no row for a linked account (sync_health_daily
+              bank_feed_reported = false). Check the connection in SimpleFin
+              Bridge and the export's degraded reasons. Do not force a bank
+              pull to clear it.
+        - alert: FinanceBankFeedAgeUnknown
+          # The feed-age counts could not be read, or come from an export
+          # more than 26 hours old (the nightly export runs at 05:30, plus
+          # one after each bank pull). for: 16h because the counts read
+          # unavailable until the first export after an upgrade adds the
+          # columns, which can be up to about 14 hours away.
+          expr: |
+            finance_snapshot_bank_feeds_available{namespace="homelab-mcp"} == 0
+              or (
+                finance_snapshot_bank_feeds_available{namespace="homelab-mcp"} == 1
+                and on (instance, job) (time() - finance_snapshot_bank_feeds_as_of_timestamp_seconds{namespace="homelab-mcp"}) > 93600
+              )
+          for: 16h
+          labels: *feedAge
+          annotations:
+            summary: Bank-feed age has been unknown or stale for 16 hours
+            description: >-
+              The snapshots job could not read the export's feed-age record,
+              or no export has recorded one for over a day. Check the
+              scheduler's snapshots job and the nightly export; a quiet feed
+              is not evidence the banks are current.

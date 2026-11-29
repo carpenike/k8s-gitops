@@ -1255,6 +1255,11 @@ spec:
               - secretRef:
                   name: homelab-mcp-email
                   optional: true
+              # Healthchecks.io ping URLs for `heartbeat` in the crontab.
+              # Optional: without it every heartbeat is a no-op.
+              - secretRef:
+                  name: homelab-mcp-heartbeat
+                  optional: true
             securityContext: *jobSecurity
             resources:
               requests:
@@ -1411,16 +1416,20 @@ spec:
           crontab: |
             # Bank ingestion eligibility, every 15 minutes; pulls only when
             # due (once a day). Exit 3 is a reported, degraded run.
-            */15 * * * * homelab-finances-ingest due && homelab-finances-ingest run --allow-bank-sync --distinguish-degraded
+            # A completed run (0) or a reported degraded one (3) pings the
+            # off-host dead-man; the line still exits with the run's code.
+            */15 * * * * homelab-finances-ingest due && { homelab-finances-ingest run --allow-bank-sync --distinguish-degraded; rc=$?; if [ "$rc" -eq 0 ] || [ "$rc" -eq 3 ]; then timeout 30 homelab-finances-runtime heartbeat ingest /run/finance-metrics/finance_heartbeat_ingest.prom; fi; exit "$rc"; }
             */2 * * * * homelab-finances-runtime ingest-metrics /run/finance-metrics/finance_ingest.prom
             # Nightly export: after lading's overnight sync, before the morning sweep.
-            30 5 * * * homelab-finances-export
+            30 5 * * * homelab-finances-export && timeout 30 homelab-finances-runtime heartbeat export /run/finance-metrics/finance_heartbeat_export.prom
             # Publish a snapshot after each completed ingestion.
             */5 * * * * homelab-finances-runtime snapshots /run/finance-metrics/finance_snapshot.prom
             # Signal reports: three attempts inside the slot's window; the
-            # runtime sends at most once per slot.
-            0,5,10 8 * * * homelab-finances-runtime due daily "$FINANCE_REPORTS_NOT_BEFORE" && homelab-finances-runtime project && homelab-finances-runtime report daily 8080 "$FINANCE_REPORTS_NOT_BEFORE"
-            0,5,10 16 * * 5 homelab-finances-runtime due weekly "$FINANCE_REPORTS_NOT_BEFORE" && homelab-finances-runtime project && homelab-finances-runtime report weekly 8080 "$FINANCE_REPORTS_NOT_BEFORE"
+            # runtime sends at most once per slot. A sent report pings its
+            # dead-man; `due` is false once the slot is fulfilled, so later
+            # attempts neither send nor ping.
+            0,5,10 8 * * * homelab-finances-runtime due daily "$FINANCE_REPORTS_NOT_BEFORE" && homelab-finances-runtime project && homelab-finances-runtime report daily 8080 "$FINANCE_REPORTS_NOT_BEFORE" && timeout 30 homelab-finances-runtime heartbeat report-daily /run/finance-metrics/finance_heartbeat_report_daily.prom
+            0,5,10 16 * * 5 homelab-finances-runtime due weekly "$FINANCE_REPORTS_NOT_BEFORE" && homelab-finances-runtime project && homelab-finances-runtime report weekly 8080 "$FINANCE_REPORTS_NOT_BEFORE" && timeout 30 homelab-finances-runtime heartbeat report-weekly /run/finance-metrics/finance_heartbeat_report_weekly.prom
             */2 * * * * homelab-finances-runtime collect 8080 "$FINANCE_REPORTS_NOT_BEFORE" /run/finance-metrics/finance_signal.prom
             # Snoozed email back to the inbox when due (email_snooze). Prints
             # counts only; does nothing until the email secret exists.
@@ -1806,6 +1815,9 @@ spec:
                   - matchName: budget.${SECRET_DOMAIN}
                   - matchName: github.com
                   - matchName: api.snaptrade.com
+                  # The finance jobs' off-host dead-man (homelab-finances-runtime
+                  # heartbeat): Healthchecks.io ping endpoint only.
+                  - matchName: hc-ping.com
                   # withings: the token endpoint and Measure, both on wbsapi.
                   - matchName: wbsapi.withings.net
                   # obsidian-sync: api.obsidian.md and the vault's sync server

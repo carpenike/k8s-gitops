@@ -121,6 +121,10 @@ and the jobs share one state directory with the server.
 | Weekly report | Fridays 16:00, 16:05, 16:10 | `finance-signal-report@weekly.timer` |
 | Signal metrics (`collect`) | Every 2 minutes | `finance-signal-metrics.timer` |
 
+A completed bank pull, a successful nightly export and each sent report
+also run `homelab-finances-runtime heartbeat`, which pings that job's
+[off-host dead-man](#off-host-dead-man).
+
 The export writes `homelab_finance` as its owner; that credential is in
 `homelab-mcp-jobs`, which only the scheduler reads, never the server's
 environment. Reports read through `homelab_finance_report`
@@ -554,6 +558,40 @@ other alert here.
 | `HomelabMcpObsidianSyncRestarting` | `obsidian-sync` restarted more than twice in an hour |
 | `HomelabMcpOauthRefreshReuseRevoked` | Refresh-token reuse detection revoked a family (homelab-mcp 0.68.0+): a client is locked out until it signs in again, or a token leaked |
 | `HomelabMcpOauthRefreshReissuedOften` | The lost-response grace re-issued refresh tokens more than twice in a day (info) |
+| `FinanceHeartbeatPingFailing` | A finance job succeeded but could not ping its [off-host dead-man](#off-host-dead-man) |
+| `FinanceHeartbeatNotConfigured` | A finance job has had no dead-man URL for a day (info) |
+| `FinanceBankFeedOverdue` | The export finds a bank feed whose own figures are more than twice its learned update gap old, and older than 72 hours and its cadence line, for 30 minutes |
+| `FinanceBankFeedUnreported` | A linked bank feed was missing from the latest export's SimpleFIN read, for 30 minutes |
+| `FinanceBankFeedAgeUnknown` | The export's feed-age counts have been unreadable or over a day old for 16 hours |
+
+### Off-host dead-man
+
+Every alert above goes through this cluster's Prometheus and Forge's
+Alertmanager, so none of them can report the cluster, its Prometheus or
+Forge being down. Four Healthchecks.io checks cover the finance jobs from
+outside. The scheduler pings a check only after its job succeeds; a missed
+or failed job shows up as a late check, and Healthchecks.io notifies on its
+own channel (set it to Pushover or email, not to Alertmanager).
+
+| 1Password field (item `homelab-mcp-heartbeat`) | Pinged after | Healthchecks.io schedule | Grace |
+| --- | --- | --- | --- |
+| `ingest_url` | A bank pull that completed (exit 0) or completed degraded (exit 3) | Cron `30 19 * * *`, UTC | 2 hours |
+| `export_url` | The 05:30 nightly export | Cron `30 5 * * *`, America/New_York | 1 hour |
+| `report_daily_url` | The daily Signal report was sent | Cron `0 8 * * *`, America/New_York | 30 minutes |
+| `report_weekly_url` | The weekly Signal report was sent | Cron `0 16 * * 5`, America/New_York | 30 minutes |
+
+Setup, once: create the four checks, copy each ping URL (`https://hc-ping.com/<uuid>`)
+into the field above, and let External Secrets create `homelab-mcp-heartbeat`
+(reloader restarts the pod). The URL's UUID is the credential; it never goes
+in git. Until the item exists, `heartbeat` does nothing and
+`FinanceHeartbeatNotConfigured` (info) says so after a day. The worker's
+network policy admits `hc-ping.com` only.
+
+`FinanceHeartbeatPingFailing` fires when a job succeeded but its ping did
+not get through (egress, DNS, a wrong URL), so a late check in
+Healthchecks.io can be told apart from a job that did not run. The
+heartbeat does not depend on where Alertmanager runs, so it needs no change
+when Alertmanager moves into the cluster.
 
 ## Cutover from Forge
 
