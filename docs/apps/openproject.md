@@ -8,7 +8,7 @@ install that was never put into use (nix-config).
 | | |
 | --- | --- |
 | Manifests | `kubernetes/apps/openproject/` |
-| Chart | `oci://ghcr.io/opf/helm-charts/openproject` 13.17.1, image `openproject/openproject:17.9.6-slim` by digest |
+| Chart | `oci://ghcr.io/opf/helm-charts/openproject` 14.0.0, image `openproject/openproject:17.9.6-slim` by digest |
 | URL | `https://tasks.<internal domain>`, envoy-internal only (LAN and VPN) |
 | In-cluster API | `http://openproject.openproject.svc.cluster.local:8080/api/v3` |
 | Database | `openproject` on postgres17, role `openproject` |
