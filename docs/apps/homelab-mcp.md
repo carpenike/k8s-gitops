@@ -448,7 +448,11 @@ versioned store (carpenike/mcp `homelab_mcp/finance_policy`):
 
 Until the cutover the store is inert: `HOMELAB_MCP_FINANCE_POLICY_BACKEND`
 is `repo`, `HOMELAB_MCP_FINANCES_CONFIG_PATH` is not set (the tools read the
-packaged config), and no job runs `materialize`.
+packaged config), and no job runs `materialize`. On the `repo` backend the
+policy tools are not registered (so nothing can write a row that would block
+the one-shot import), and the report jobs do not pin the store even though
+the reader DSN is present (carpenike/mcp `finance_runtime/reader.py` also
+requires the backend to be `postgres`).
 
 Cutover:
 1. Create field `policy_password` in 1Password item `homelab-finance`. Until
@@ -473,7 +477,8 @@ Cutover:
    (`HOMELAB_MCP_FINANCE_POLICY_MATERIALIZE_PATH`). `homelab-finance-policy
    status` prints the version and counts.
 4. A follow-up pull request sets `HOMELAB_MCP_FINANCE_POLICY_BACKEND:
-   postgres`, points `HOMELAB_MCP_FINANCES_CONFIG_PATH` (app and scheduler)
+   postgres` in the app container AND the scheduler (the scheduler's
+   setting is what turns on report pinning), points `HOMELAB_MCP_FINANCES_CONFIG_PATH` (app and scheduler)
    at the materialize path, and adds
    `*/5 * * * * homelab-finance-policy materialize` to the scheduler's
    crontab.

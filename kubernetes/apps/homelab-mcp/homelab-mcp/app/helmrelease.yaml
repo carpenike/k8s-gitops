@@ -1246,7 +1246,9 @@ spec:
               HOMELAB_MCP_MONEY_PG_SCHEMA: household_finance
               # Finance policy store: same schema and materialize path as the
               # app container (reader DSN in homelab-mcp-jobs). No job uses
-              # them until the cutover adds the materialize line to the crontab.
+              # them until the cutover adds the materialize line to the crontab,
+              # and reports pin the store only once the cutover also sets
+              # HOMELAB_MCP_FINANCE_POLICY_BACKEND: postgres here.
               HOMELAB_MCP_FINANCE_POLICY_SCHEMA: finance_policy
               HOMELAB_MCP_FINANCE_POLICY_MATERIALIZE_PATH: /var/lib/homelab-mcp/state/finance-policy/current.json
               # Bank ingestion (carpenike/mcp nix/finances-ingest.nix, with
