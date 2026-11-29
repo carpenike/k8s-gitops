@@ -6,6 +6,7 @@ resources:
   - ./pvc.yaml
   - ./helmrelease.yaml
   - ./externalsecret.yaml
+  - ./externalsecret-ghcr.yaml
   - ./httproute.yaml
   - ./ciliumnetworkpolicy.yaml
   - ./prometheusrule.yaml

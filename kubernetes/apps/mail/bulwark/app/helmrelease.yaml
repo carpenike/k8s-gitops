@@ -38,7 +38,7 @@ spec:
             image:
               repository: ghcr.io/bulwarkmail/webmail
               # renovate: datasource=docker depName=ghcr.io/bulwarkmail/webmail
-              tag: 1.21.1@sha256:53df0683b2c59870611073b425937999c859b3a51106ecda08ed41ee12d97a7d
+              tag: 1.22.1@sha256:fa3f75716ebce58fdea0fe31d0202b5d42c5396ad943c774ff311556c433c307
             env:
               # The JMAP server, for this pod and for users' browsers. Setting
               # it turns off the setup wizard.

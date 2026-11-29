@@ -16,8 +16,8 @@ the others. Configure them in `HOMELAB_MCP_VIEWS` in the HelmRelease.
 | --- | --- | --- | --- |
 | `/mcp` | read-only tools | `home.read` | The everyday Claude connector |
 | `/mcp/full` | every enabled tool | `home.read` and `home.write`, both requested on connect | Claude, when writes are wanted |
-| `/mcp/agent/hermes` | the `hermes` list | `hermes` | Hermes (every Hermes bot) |
-| `/mcp/agent/grokbot` | the `hermes` list, plus `finances_transactions` and `finances_categorize` (category and notes only; no rules, payee merges or loan writes), school reads, Cooklang reads, every MFP tool, the Obsidian vault (`vault_*`: reads and writes every personal domain (fitness, inbox, property, tech, family-history, finances, health, church, education, wardrobe), reads `agents`; no move or delete), and the OpenProject handoff board as user `grokbot` (`openproject_*`, Personal and Bots only) | `grokbot` | Grokbot (every Grokbot agent) |
+| `/mcp/agent/hermes` | `homelab_list_status` only (no finance tools since 2026-11-29) | `hermes` | Hermes (every Hermes bot) |
+| `/mcp/agent/grokbot` | the finance summary and context tools (the old `hermes` list), `finances_transactions`, and the governance docs with decision and tickler appends (`finances_docs_get`, `finances_decision_append`, `finances_tickler_append`). No categorize, rule, payee-merge or loan writes: suggested categories go in as context notes. Also school reads, Cooklang reads, every MFP tool, the Obsidian vault (`vault_*`: reads and writes every personal domain (fitness, inbox, property, tech, family-history, finances, health, church, education, wardrobe), reads `agents`; no move or delete), and the OpenProject handoff board as user `grokbot` (`openproject_*`, Personal and Bots only) | `grokbot` | Grokbot (every Grokbot agent) |
 | `/mcp/steffi` | Grocy (reads and stock writes, as her), Cooklang reads, every MFP tool (her own diary), her own Withings readings, and the dinner planner (`meals_*`, shared recipe pool only, never NYT) | `steffi.read` and `steffi.write`, both requested on connect | Steffi; `credentials: "per_user"` |
 | `/mcp/house-sensors` | the `atrium-family-house-sensors` list | the same | Groundskeeper |
 | `/mcp/replog` | `scope:atrium-personal-replog`. Not `"read"` or `"all"` | `atrium-personal-replog` and `atrium-personal-replog.write` | Ryan only (`ryan@ryanholt.net`). `credentials: "per_user"`: the bearer is `replog.ryan`, never `HOMELAB_MCP_REPLOG_TOKEN` |
@@ -262,6 +262,14 @@ Item `homelab-mcp` in vault `k8s-secrets`:
 | `snaptrade_client_id`, `snaptrade_consumer_key` | SnapTrade read credentials (Forge's `HOMELAB_MCP_SNAPTRADE_*`) |
 | `amazon_account_last4` | JSON object, ledger account name to card last four, as in Forge's `HOMELAB_MCP_AMAZON_ACCOUNT_LAST4`. Without it `amazon_*` matches top out at `probable` |
 
+Item `ghcr-pull` in vault `k8s-secrets`, field `token`: a classic GitHub
+personal access token with only `read:packages`. The `homelab-mcp` package on
+ghcr is private, so ExternalSecret `ghcr-pull` builds a
+`kubernetes.io/dockerconfigjson` Secret and every pod in the release pulls
+with it (`defaultPodOptions.imagePullSecrets`). Without the item, a pod that
+needs to pull (a new digest, or a node without the image cached) stays in
+`ImagePullBackOff`.
+
 Item `homelab-mcp-user-credentials` in vault `k8s-secrets` holds per-user
 upstream keys, one field per upstream and person, named
 `<upstream>.<alias>` (alias from `HOMELAB_MCP_USERS`):
@@ -307,10 +315,14 @@ kubectl -n homelab-mcp annotate externalsecret homelab-mcp-mfp \
   force-sync="$(date +%s)" --overwrite
 ```
 
-The OAuth signing key and the state database are created on first start,
-in `/var/lib/homelab-mcp/state` on the PVC. They are not in 1Password.
-Losing the PVC means every client connects again. Nothing else is lost; the
-finances checkout re-clones.
+The OAuth signing key is item `homelab-mcp-state`, field
+`oauth_signing_key` (`HOMELAB_MCP_OAUTH_SIGNING_KEY`), copied on 28 Nov 2026
+from `/var/lib/homelab-mcp/state/signing-key.pem` with the same SHA-256, so
+tokens issued before the copy stay valid. Every pod signs and verifies with
+it. Rotating it logs every client out once. The logins themselves are in
+postgres17 ([Shared state](#shared-state)); the old `state.db` on the PVC is
+only the import source. Losing the PVC loses the Signal identity, the vault
+copy (Obsidian Sync restores it) and the finances checkout (it re-clones).
 
 Also:
 
@@ -400,6 +412,68 @@ and `/mcp/full` through the `"read"` and `"all"` tiers and are listed on
   points at `Personal/Fitness/Status.md`, whose `target_kcal` and
   `target_protein_g` frontmatter are the day's targets. Steffi has neither
   yet, so she gets nutrition only and no diary comparison.
+
+## Shared state
+
+The server's own state is in postgres17 database `homelab_mcp`, so a second
+replica sees the same logins, previews and tool state
+(carpenike/mcp #208, #209, #213):
+
+| Schema (login) | Holds | DSN in `homelab-mcp-env` |
+| --- | --- | --- |
+| `mcp_oauth` (`homelab_mcp_oauth`) | OAuth clients, refresh token digests and tombstones, consents, authorization codes, pending logins | `HOMELAB_MCP_OAUTH_STATE_DSN` |
+| `mcp_gate` (`homelab_mcp_gate`) | consumed preview token digests | `HOMELAB_MCP_GATE_CONSUMED_DSN` |
+| `mcp_tools` (`homelab_mcp_tools`) | ARC Raiders state, the calendar feed host allowlist, the finances classification memo, Withings tokens | `HOMELAB_MCP_TOOL_STATE_DSN` |
+
+Passwords are item `homelab-mcp-state`, fields `oauth_password`,
+`gate_password` and `tools_password`
+([postgres17.md](../platform/postgres17.md#1password)). Field
+`gate_token_key` is `HOMELAB_MCP_GATE_TOKEN_KEY`, the HMAC key every replica
+signs previews with; the gate refuses the shared DSN without it.
+
+The first start with each DSN copies that store's files from the state
+volume (`state.db`, `arcraiders.db`, `icloud-feed-hosts.db`,
+`finances-state.json`, `withings-token*.json`) into empty tables, once, and
+never writes the files. Rolling back means removing the DSNs: the files are
+as they were at the cutover, so a connector that logged in since logs in
+once more, and a rotated Withings token needs `python -m homelab_mcp.tools._withings seed` again ([Withings](#withings)).
+
+## Web and worker
+
+Two Deployments run the same server image, so a release no longer takes the
+public route down for the length of a pod restart:
+
+- **web** (2 replicas, RollingUpdate, a PodDisruptionBudget of one) mounts
+  no PVC. It holds logins and tokens, runs the tools whose state is in
+  postgres17 or upstream, and is the only pod envoy may reach.
+- **homelab-mcp**, the worker (1 replica, Recreate), keeps every volume and
+  sidecar: the vault and Obsidian Sync, signal-api and capture, the Actual
+  sidecar, the scheduler and the finances checkout. Service
+  `homelab-mcp-worker` reaches its app container on 9200, and its policy
+  admits only the web pods there.
+
+The web pods forward a `tools/call` for any tool in
+`HOMELAB_MCP_WORKER_TOOLS` to the worker with the caller's own bearer token
+(carpenike/mcp #214). The worker checks that token itself, against the same
+signing key, and applies the same view and vault policy, so a web pod
+asserts nothing on the caller's behalf. Forwarded today: `vault_*`,
+`finances_*`, `meals_*`, `signal_send`, and `email_preview_send_draft` /
+`email_send_draft`, whose hourly and daily send budget lives in one
+process's memory. While the worker restarts (about 20 seconds) those tools
+answer `worker_unavailable` with a hint to retry; everything else keeps
+working.
+
+Service `homelab-mcp` (the route, and the web pods' /metrics) selects the
+web pods. Service `homelab-mcp-worker` carries the worker's 9200 and both of
+its metrics ports; alert `HomelabMcpWorkerDown` watches it.
+
+Rolled out on 28 Nov 2026 in two pull requests: the web pods first, beside
+the worker and with no traffic, then the Service switch. Rolling back the
+switch means pointing Service `homelab-mcp` at controller `homelab-mcp`
+again and admitting envoy on the worker's 9200.
+
+Still per pod, so two replicas allow twice as much: the dynamic client
+registration rate limit (`HOMELAB_MCP_OAUTH_REGISTER_RATE_LIMIT_MAX`).
 
 ## iCloud
 

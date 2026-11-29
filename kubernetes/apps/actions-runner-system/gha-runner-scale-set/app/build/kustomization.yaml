@@ -105,3 +105,23 @@ patches:
                       value:
                         name: dind-storage
                         mountPath: /var/lib/docker
+                    # The Docker socket has to sit on a guest-local mount too.
+                    # Since Kata 4.x (Talos extension v1.14.7) the qemu
+                    # config sets disable_guest_empty_dir = true, so a default
+                    # emptyDir is shared from the host over virtio-fs, and
+                    # virtiofsd's --announce-submounts gives each container its
+                    # own mount of it. A unix socket bound in one container's
+                    # mount is a different inode in the other's: same inode
+                    # number, but connect() gets ECONNREFUSED and the runner
+                    # cannot reach dind. A memory-backed emptyDir is one tmpfs
+                    # in the guest that both containers bind-mount, so the
+                    # socket is shared. The chart names the volume dind-sock.
+                    - op: test
+                      path: /spec/template/spec/volumes/0/name
+                      value: dind-sock
+                    - op: add
+                      path: /spec/template/spec/volumes/0/emptyDir/medium
+                      value: Memory
+                    - op: add
+                      path: /spec/template/spec/volumes/0/emptyDir/sizeLimit
+                      value: 64Mi

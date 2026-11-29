@@ -30,7 +30,7 @@
 # The tag lives in the ARG so CI and a local build read one place; hadolint cannot
 # see through the substitution, hence the inline ignore.
 # k8s-gitops: pinned by digest.
-ARG SANDBOX_BASE=docker.io/nikolaik/python-nodejs:python3.13-nodejs26@sha256:e41de97aef65d5fff26c3f433c0a6d8335c4cbd05e7e9a36bd0b252593933064
+ARG SANDBOX_BASE=docker.io/nikolaik/python-nodejs:python3.13-nodejs26@sha256:25ffb4c2951b1980b205d798460898263233c041320fab58cd3c7192a253da45
 # hadolint ignore=DL3006
 FROM ${SANDBOX_BASE}
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
@@ -41,7 +41,7 @@ SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 ARG CUA_DRIVER_VERSION=0.41.3
 # k8s-gitops: exact Playwright version instead of playwright@1.
 # renovate: datasource=npm depName=playwright
-ARG PLAYWRIGHT_VERSION=1.65.0
+ARG PLAYWRIGHT_VERSION=1.65.1
 ARG TARGETARCH
 
 ENV DEBIAN_FRONTEND=noninteractive \
@@ -131,9 +131,9 @@ COPY --chmod=0755 entrypoint.sh /usr/local/bin/hermes-screen-entrypoint
 # environment). Claude Code never updates itself; its version moves with
 # this file.
 # renovate: datasource=npm depName=@anthropic-ai/claude-code
-ARG CLAUDE_CODE_VERSION=2.1.319
+ARG CLAUDE_CODE_VERSION=2.1.332
 # renovate: datasource=github-releases depName=cli/cli
-ARG GH_VERSION=v2.103.3
+ARG GH_VERSION=v2.106.0
 RUN npm install -g --prefix /opt/claude-code "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" && \
     npm cache clean --force && \
     /opt/claude-code/bin/claude --version
@@ -197,7 +197,7 @@ COPY --chmod=0644 rules/AGENTS.md /etc/hermes-rules/AGENTS.md
 # ServiceAccount token; what that token may do is the bot's RBAC, not this
 # image. Keep kubectl near the cluster's version and flux at Flux's.
 # renovate: datasource=github-releases depName=kubernetes/kubernetes
-ARG KUBECTL_VERSION=v1.37.1
+ARG KUBECTL_VERSION=v1.37.3
 # renovate: datasource=github-releases depName=fluxcd/flux2
 ARG FLUX_VERSION=v2.10.1
 RUN set -eu; \

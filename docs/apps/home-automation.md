@@ -17,6 +17,13 @@ Every volume is `ceph-block` and has a VolSync restic backup to R2
 Assistant, daily for EMQX. The recorder is in postgres17 and is covered by
 CloudNativePG's backups.
 
+The EMQX built-in retainer is set to `disc` on `emqx-data`. The chart
+default is RAM, which drops retained MQTT messages (including Zigbee2MQTT
+Home Assistant discovery) whenever the pod is rescheduled. The first
+deploy of this change starts with an empty disc store, so Zigbee2MQTT
+must be restarted once after EMQX is ready; later EMQX restarts keep the
+retained set.
+
 ## Network
 
 - **EMQX** is `ClusterIP` (`emqx.home-automation.svc:1883`). LoadBalancer
