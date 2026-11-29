@@ -78,6 +78,16 @@ spec:
           permissions:
             image: &mcpImage
               # Built by carpenike/mcp .github/workflows/image.yml from main
+              # 722b4fc, 0.89.0 (carpenike/mcp#218): bank pulls move to the
+              # finances_bank_sync write tool (only "all" views offer it), refused
+              # inside a scheduled report's window; finances_sync_status never
+              # pulls. Digest from the image workflow run 46278037514 push log.
+              # bb19d09 (carpenike/mcp#217): Ledger ports (paydays, seasonal
+              # bills, statement checks, unbooked loan payments, feed rhythm),
+              # obligation matcher and finances_room floor fixes, export prune
+              # windows, line-break injection fix in the finance doc appends.
+              # Also carries 3cdc098 0.88.3 (#216) 4xx request-log reasons.
+              # Digest from the image workflow run 46275796328 push log.
               # f712946, 0.88.2 (carpenike/mcp#215): meals tools register on
               # FastMCP; jobs run without the OAuth env. Also carries 1442817
               # 0.88.1 (#211) House Sensors see HA-labelled entities.
@@ -210,7 +220,7 @@ spec:
               # follows a floating tag and this pins the immutable sha- one,
               # so it is bumped by hand on every release.
               repository: ghcr.io/carpenike/homelab-mcp
-              tag: sha-f712946f26ff207b10aa64c060a17ef718fe5c89@sha256:8fe148d706b62c753b653e5405e186edc6402b76e8a2da3f02c6fcbb0e37c182
+              tag: sha-722b4fc471e21ee7636f58a4edb23009c3391c52@sha256:65fe0ae28070b1289675b177965f2304727fb63c0b01d24a61716065ef591ec7
             command:
               - /bin/sh
               - -c
@@ -605,8 +615,8 @@ spec:
               # administration.
               # /mcp/agent/<platform>: one view per agent platform, shared by
               # all its bots. Each bot that logs in still gets its own token;
-              # what they share is the tool list. Grokbot's own list: Hermes'
-              # tools plus the school reads (car-ride check-in, the kitchen
+              # what they share is the tool list. Grokbot's own list: the
+              # finance summary and context tools (the old Hermes set) plus the school reads (car-ride check-in, the kitchen
               # paper), the Cooklang reads (cookbook shopping lists) plus
               # cooklang_create_recipe for NYT imports (Ryan, 2026-11-28; no
               # update or delete) and every MFP tool, reads and writes including
@@ -637,11 +647,15 @@ spec:
               # store item number and books no stock) and grocy_update_product
               # (attach an item number, shelf life, minimum, staple interval).
               # Master data only; still no stock counts, consume, transfer or undo.
-              # Finances (Ryan, 2026-11-12, for Steward): transaction search
-              # and finances_categorize, which sets only category and notes
-              # (never amount, payee, account or date). No rule, payee-merge,
-              # loan or other ledger writes. Its audit line names
-              # view=/mcp/agent/grokbot from 0.63.1.
+              # Finances (Ryan, 2026-11-12, for Steward): transaction search.
+              # finances_categorize was removed (Ryan, 2026-11-29, finance
+              # review S3): a bot could categorize with nobody reviewing it.
+              # Steward files suggested categories with finances_context_add,
+              # and they are applied in the monthly review. Steward owns the
+              # finances domain, so it reads the governance docs and appends
+              # decisions and ticklers (finances_docs_get,
+              # finances_decision_append, finances_tickler_append; review S4).
+              # No rule, payee-merge, loan or other ledger writes.
               # Withings reads (Ryan, 2026-11-18): withings_get_measurements and
               # withings_trend, weigh-ins and blood pressure. Read-only; there
               # are no Withings writes.
@@ -710,6 +724,13 @@ spec:
               # additions to those lists -- deliberately: a new finance tool
               # should be an explicit decision here, which is the same reason
               # scope_definitions.py refuses to derive lists by subtraction.
+              # Trimmed (Ryan, 2026-11-29, finance review S2): no
+              # finances_rule_create / _rule_delete, finances_payee_merge or
+              # the two loan adjustment posts. Those rewrite history across
+              # many rows; they stay on /mcp/full.
+              # /mcp/agent/hermes: homelab_list_status only (Ryan, 2026-11-29,
+              # finance review S5). The finance scribe tools in scope:hermes
+              # are no longer used by any Hermes bot, and Hank has its own view.
               # /mcp/agent/hank: Hank (Hermes) alone, for incident notes and ops
               # messages (Ryan, 2026-11-13). Vault: read Tech, write only
               # Personal/Tech/Incidents, append only to the Tech Inbox
@@ -756,7 +777,7 @@ spec:
                 {"path": "/mcp/full", "name": "Home (full)", "tools": "all",
                  "read_scope": "home.read", "write_scope": "home.write",
                  "connect_scopes": "all", "users": ["ryan@ryanholt.net"]},
-                {"path": "/mcp/agent/hermes", "name": "Hermes", "tools": "scope:hermes",
+                {"path": "/mcp/agent/hermes", "name": "Hermes", "tools": ["homelab_list_status"],
                  "read_scope": "hermes", "users": ["ryan@ryanholt.net"]},
                 {"path": "/mcp/agent/grokbot", "name": "Grokbot",
                  "tools": ["finances_sync_status", "finances_monthly_summary",
@@ -764,7 +785,9 @@ spec:
                  "finances_buffer", "finances_room", "finances_context_add",
                  "finances_context_list", "finances_clarify_candidates",
                  "finances_ticklers", "finances_sentinel",
-                 "finances_transactions", "finances_categorize", "homelab_list_status",
+                 "finances_transactions", "finances_docs_get",
+                 "finances_decision_append", "finances_tickler_append",
+                 "homelab_list_status",
                  "school_list_children", "school_list_courses", "school_get_upcoming_work",
                  "school_get_missing_work", "school_get_grades", "school_get_assignment",
                  "school_get_announcements", "school_list_staff", "school_get_sync_status",
@@ -868,13 +891,11 @@ spec:
                  "finances_context_add", "finances_context_consume",
                  "finances_context_list", "finances_debt_status",
                  "finances_decision_append", "finances_docs_get",
-                 "finances_loan_adjustment_post", "finances_loan_adjustments",
-                 "finances_loan_statement_adjustment_post", "finances_monthly_summary",
-                 "finances_net_worth", "finances_overview", "finances_payee_merge",
+                 "finances_loan_adjustments", "finances_monthly_summary",
+                 "finances_net_worth", "finances_overview",
                  "finances_payees", "finances_payoff_projection",
                  "finances_planned_append", "finances_reconcile", "finances_recurring",
-                 "finances_room", "finances_rule_create", "finances_rule_delete",
-                 "finances_rules_list", "finances_sentinel", "finances_subscriptions",
+                 "finances_room", "finances_rules_list", "finances_sentinel", "finances_subscriptions",
                  "finances_sync_status", "finances_tickler_append", "finances_ticklers",
                  "finances_transactions", "finances_trend", "school_get_announcements",
                  "school_get_assignment", "school_get_grades", "school_get_missing_work",
@@ -979,10 +1000,10 @@ spec:
           actual:
             image:
               # Built by carpenike/mcp .github/workflows/image.yml from main
-              # (f712946, 0.88.2). Moves with the app image above. Digest
-              # confirmed from GHCR.
+              # (722b4fc, 0.89.0, carpenike/mcp#218). Moves with the app image
+              # above. Digest from the image workflow run 46278037514 push log.
               repository: ghcr.io/carpenike/homelab-mcp-actual-sidecar
-              tag: sha-f712946f26ff207b10aa64c060a17ef718fe5c89@sha256:113a76c1c2f3da933f1d26fe6411532ed95508c73bd60791f44126b2bc481e71
+              tag: sha-722b4fc471e21ee7636f58a4edb23009c3391c52@sha256:20a116676c5486e185e547174179437746c14562f2cbbf1b4497b59fc0c4309c
             env:
               SIDECAR_HOST: 127.0.0.1
               SIDECAR_PORT: "9210"
@@ -1112,7 +1133,7 @@ spec:
           obsidian-sync:
             image:
               repository: docker.io/library/node
-              tag: 22.23.4-bookworm-slim@sha256:5ec23b7c622b00547753bc6ffd78085dd868a68aeb41c8e0a1418f033e13d96d
+              tag: 26.13.1-bookworm-slim@sha256:0042e17d232a87a2cd485be1da7900fca4d10a4ad11b29e9285da1d2e54798c9
             command:
               - /bin/sh
               - /opt/obsidian-sync/run.sh
@@ -1376,6 +1397,11 @@ spec:
                 memory: 256Mi
     # No fsGroup: the init container sets owner and mode instead (see there).
     defaultPodOptions:
+      # The homelab-mcp package on ghcr is private (2026-11-29), so every pod
+      # here (worker, web, feed-proxy) pulls with this credential
+      # (externalsecret-ghcr.yaml, item ghcr-pull).
+      imagePullSecrets:
+        - name: ghcr-pull
       securityContext:
         runAsNonRoot: true
         runAsUser: 65532
