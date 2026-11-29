@@ -262,6 +262,14 @@ Item `homelab-mcp` in vault `k8s-secrets`:
 | `snaptrade_client_id`, `snaptrade_consumer_key` | SnapTrade read credentials (Forge's `HOMELAB_MCP_SNAPTRADE_*`) |
 | `amazon_account_last4` | JSON object, ledger account name to card last four, as in Forge's `HOMELAB_MCP_AMAZON_ACCOUNT_LAST4`. Without it `amazon_*` matches top out at `probable` |
 
+Item `ghcr-pull` in vault `k8s-secrets`, field `token`: a classic GitHub
+personal access token with only `read:packages`. The `homelab-mcp` package on
+ghcr is private, so ExternalSecret `ghcr-pull` builds a
+`kubernetes.io/dockerconfigjson` Secret and every pod in the release pulls
+with it (`defaultPodOptions.imagePullSecrets`). Without the item, a pod that
+needs to pull (a new digest, or a node without the image cached) stays in
+`ImagePullBackOff`.
+
 Item `homelab-mcp-user-credentials` in vault `k8s-secrets` holds per-user
 upstream keys, one field per upstream and person, named
 `<upstream>.<alias>` (alias from `HOMELAB_MCP_USERS`):
