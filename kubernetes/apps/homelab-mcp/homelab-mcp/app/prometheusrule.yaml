@@ -449,7 +449,7 @@ spec:
               Compare the durable ingestion report with the export checkpoint.
               A fresh check or an unrelated nightly export does not satisfy
               this watermark. Waiting during a live bank pull is normal.
-    # Freshness and the off-host dead-man (carpenike/mcp 0.89.0 and 0.90.0).
+    # Freshness and the off-host dead-man (carpenike/mcp heartbeat and export feed age).
     # The heartbeat itself does not go through Prometheus or Alertmanager:
     # the scheduler pings Healthchecks.io after each completed bank pull,
     # nightly export and sent report, and Healthchecks.io pages when the
