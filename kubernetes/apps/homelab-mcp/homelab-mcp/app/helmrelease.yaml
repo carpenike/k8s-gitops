@@ -78,6 +78,12 @@ spec:
           permissions:
             image: &mcpImage
               # Built by carpenike/mcp .github/workflows/image.yml from main
+              # bb19d09 (carpenike/mcp#217): Ledger ports (paydays, seasonal
+              # bills, statement checks, unbooked loan payments, feed rhythm),
+              # obligation matcher and finances_room floor fixes, export prune
+              # windows, line-break injection fix in the finance doc appends.
+              # Also carries 3cdc098 0.88.3 (#216) 4xx request-log reasons.
+              # Digest from the image workflow run 46275796328 push log.
               # f712946, 0.88.2 (carpenike/mcp#215): meals tools register on
               # FastMCP; jobs run without the OAuth env. Also carries 1442817
               # 0.88.1 (#211) House Sensors see HA-labelled entities.
@@ -210,7 +216,7 @@ spec:
               # follows a floating tag and this pins the immutable sha- one,
               # so it is bumped by hand on every release.
               repository: ghcr.io/carpenike/homelab-mcp
-              tag: sha-f712946f26ff207b10aa64c060a17ef718fe5c89@sha256:8fe148d706b62c753b653e5405e186edc6402b76e8a2da3f02c6fcbb0e37c182
+              tag: sha-bb19d091f56f9a1aa29d4bff739a87f39a642acb@sha256:54034bfd0bfd674e7e1de087943fef0e480879708155b83281423cc606ce0ca9
             command:
               - /bin/sh
               - -c
@@ -979,10 +985,10 @@ spec:
           actual:
             image:
               # Built by carpenike/mcp .github/workflows/image.yml from main
-              # (f712946, 0.88.2). Moves with the app image above. Digest
-              # confirmed from GHCR.
+              # (bb19d09, carpenike/mcp#217). Moves with the app image above.
+              # Digest from the image workflow run 46275796328 push log.
               repository: ghcr.io/carpenike/homelab-mcp-actual-sidecar
-              tag: sha-f712946f26ff207b10aa64c060a17ef718fe5c89@sha256:113a76c1c2f3da933f1d26fe6411532ed95508c73bd60791f44126b2bc481e71
+              tag: sha-bb19d091f56f9a1aa29d4bff739a87f39a642acb@sha256:4ded41b9605a3f98b94ecd947b39548314cf81bd6b61fbeb44ee54b9fd7e4960
             env:
               SIDECAR_HOST: 127.0.0.1
               SIDECAR_PORT: "9210"
