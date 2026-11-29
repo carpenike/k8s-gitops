@@ -36,7 +36,7 @@ Flux syncs `kubernetes/apps` from this GitHub repository. The branch in
 | Block | Rook-Ceph, 3 replicas, host failure domain | 1.21.1 |
 | Media | NFS static volumes, class `nfs-media` | no provisioner |
 | Postgres | CloudNativePG, chart appVersion 1.30.1 | chart 0.29.1 |
-| Postgres backup | Barman Cloud plugin | chart 0.8.1, app v0.15.1 |
+| Postgres backup | Barman Cloud plugin | chart 0.9.0, app v0.16.0 |
 | PVC backup | VolSync restic | chart 0.17.0 |
 | Metrics | kube-prometheus-stack, in-cluster Alertmanager off | chart 92.14.0 |
 | Dashboards and on-call | Grafana in namespace `grafana`, Grafana OnCall OSS beside it (see [grafana.md](platform/grafana.md)) | Grafana 12.3.11, OnCall v1.16.11 |

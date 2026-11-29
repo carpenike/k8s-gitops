@@ -24,7 +24,7 @@ the last 30 days.
 ### How it is wired
 
 The Barman Cloud plugin (`kubernetes/apps/cnpg-system/barman-cloud`, chart
-0.8.1, plugin v0.15.1) does the R2 side. CloudNativePG 1.30.1 supports it,
+0.9.0, plugin v0.16.0) does the R2 side. CloudNativePG 1.30.1 supports it,
 and the in-tree `spec.backup.barmanObjectStore` is deprecated in favour of
 it.
 
