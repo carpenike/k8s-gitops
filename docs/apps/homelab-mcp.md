@@ -445,6 +445,11 @@ versioned store (carpenike/mcp `homelab_mcp/finance_policy`):
   the server rewrites `Personal/Finances/Policy (generated).md` in the vault.
   It is the note's only writer: the `finances` domain in
   `app/vault-policy.yaml` lists it as `protected`, so no agent can edit it.
+  A person can still edit it in Obsidian and obsidian-sync will carry that
+  edit, but the next store write overwrites it, so a hand edit never lasts.
+  Change the numbers with `finances_policy_propose`.
+- Approvers must be `view:/<path>` entries; the server refuses a subject or
+  email at startup, because every bot's token carries Ryan's.
 
 Until the cutover the store is inert: `HOMELAB_MCP_FINANCE_POLICY_BACKEND`
 is `repo`, `HOMELAB_MCP_FINANCES_CONFIG_PATH` is not set (the tools read the
@@ -470,6 +475,10 @@ Cutover:
 
    `--config` is the packaged `finances_config.json`; its path is the
    default printed by `homelab-finance-policy import --help`. The import
+   copies that file as it is in the pinned release. Any pending carpenike/mcp
+   PR that still edits `finances_config.json` (at the time of writing #226,
+   the revolving-card buffer keys) either merges and is pinned first, or its
+   change is re-entered afterwards as a `finances_policy_propose`. The import
    refuses a store that already has rows, and writes nothing if a source
    row does not parse.
 3. Then `homelab-finance-policy materialize` (same container), which writes
