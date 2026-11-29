@@ -94,6 +94,22 @@
       minimumReleaseAge: "3 days",
     },
     {
+      description: "openproject-mcp: the Python base image and requires-python (with uv.lock) must move together, or `uv sync --locked` fails the build.",
+      groupName: "openproject-mcp python",
+      matchFileNames: ["images/openproject-mcp/**"],
+      matchPackageNames: ["docker.io/library/python", "python"],
+      matchUpdateTypes: ["major", "minor"],
+      group: {
+        commitMessageTopic: "{{{groupName}}}",
+      },
+    },
+    {
+      description: "hermes-agent: the hindsight-client stage builds wheels for Hermes' own venv, so it stays on the Python minor of the upstream hermes-agent image. Raise this cap by hand when Hermes moves.",
+      matchFileNames: ["images/hermes-agent/**"],
+      matchPackageNames: ["docker.io/library/python"],
+      allowedVersions: "<3.15",
+    },
+    {
       description: "Flux Operator Group",
       groupName: "flux-operator",
       matchDatasources: ["docker"],

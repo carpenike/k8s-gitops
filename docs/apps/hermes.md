@@ -468,7 +468,7 @@ on `rebuild` also moves the floating `<version>` tag, for example
 | --- | --- | --- |
 | Anything under `images/hermes-*` merged to `rebuild` | The image workflow (push) | A new build; then Renovate's **self-built images** PR re-pins the digests |
 | Base OS and apt fixes | The weekly rebuild (Fridays), and Renovate digest PRs for the base images in the Dockerfiles | Same as above |
-| Playwright, cua-driver, Claude Code, gh | Renovate, from the `# renovate:` annotations in `images/hermes-screen/Dockerfile` | A version PR; merging it rebuilds the screen image |
+| Playwright, cua-driver, Claude Code, gh | Renovate, from the `# renovate:` annotations in `images/hermes-screen/Dockerfile` | A version PR; merging it rebuilds the screen image. A cua-driver PR fails its build until both `CUA_DRIVER_*_SHA256` ARGs are re-hashed for the new tarballs |
 | Outlook MCP server | Nobody: bumped by hand ([Upgrades and the pin](#upgrades-and-the-pin)) | |
 | A new Hermes release | Renovate's **hermes** group | One PR: `ARG HERMES_AGENT_IMAGE`, `HERMES_VERSION` in both workflows, and the `hermes-ssh-keygen` Job's image |
 

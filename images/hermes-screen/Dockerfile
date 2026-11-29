@@ -1,11 +1,11 @@
 # Hermes screen pod image.
 #
-# Vendored from NousResearch/hermes-agent v0.23.0 docker/sandbox-desktop.Dockerfile
+# Vendored from NousResearch/hermes-agent v0.23.4 docker/sandbox-desktop.Dockerfile
 # (the image Hermes expects behind a docker/ssh terminal backend: Xvnc, Xfce,
 # headed Playwright Chromium, cua-driver, user pn). nousresearch/hermes-sandbox
 # is not published for v0.22.x or v0.23.x (latest tag v0.21.7-desktop, which
-# still bakes agent-browser), so this builds the v0.23.0 recipe (unchanged from
-# v0.22.6 upstream). Local changes, each marked
+# still bakes agent-browser), so this builds the v0.23.4 recipe (v0.23.4 added
+# sha256 checks on the cua-driver tarball). Local changes, each marked
 # "k8s-gitops:" below:
 #   - base image pinned by digest; Playwright pinned instead of playwright@1
 #   - pn's NOPASSWD sudo removed (the pod runs with no_new_privs anyway)
@@ -39,6 +39,11 @@ SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 # trycua/cua tag format is handled in .renovaterc.json5).
 # renovate: datasource=github-releases depName=trycua/cua
 ARG CUA_DRIVER_VERSION=0.41.3
+# sha256 of cua-driver-rs-<version>-linux-<arch>-binary.tar.gz, checked before extraction:
+# the tarball becomes a root-owned binary on PATH in the published default sandbox, so a
+# replaced release asset must fail the build. Re-hash both assets when bumping the version.
+ARG CUA_DRIVER_X86_64_SHA256=a00a7bc4a648adbcbc93bfbf5a058daf71ce8838ee172e33b197aaf649ecee14
+ARG CUA_DRIVER_ARM64_SHA256=9fe4b3a28eb0e1df9b48b26ba56c1c454966824bdd6e0f077d59d283d7c76cc4
 # k8s-gitops: exact Playwright version instead of playwright@1.
 # renovate: datasource=npm depName=playwright
 ARG PLAYWRIGHT_VERSION=1.65.1
@@ -81,13 +86,16 @@ RUN for i in 1 2 3; do \
 # cua-driver-rs-v* tags (never releases/latest: prereleases publish 0 assets).
 RUN set -eu; \
     case "${TARGETARCH:-amd64}" in \
-        amd64) arch=x86_64 ;; \
-        arm64) arch=arm64 ;; \
+        amd64) arch=x86_64; sha="${CUA_DRIVER_X86_64_SHA256}" ;; \
+        arm64) arch=arm64; sha="${CUA_DRIVER_ARM64_SHA256}" ;; \
         *) echo "unsupported TARGETARCH ${TARGETARCH}"; exit 1 ;; \
     esac; \
     mkdir -p /opt/cua-driver; \
-    curl -fsSL "https://github.com/trycua/cua/releases/download/cua-driver-rs-v${CUA_DRIVER_VERSION}/cua-driver-rs-${CUA_DRIVER_VERSION}-linux-${arch}-binary.tar.gz" \
-        | tar -xz -C /opt/cua-driver; \
+    curl -fsSL --retry 3 -o /tmp/cua-driver.tar.gz \
+        "https://github.com/trycua/cua/releases/download/cua-driver-rs-v${CUA_DRIVER_VERSION}/cua-driver-rs-${CUA_DRIVER_VERSION}-linux-${arch}-binary.tar.gz"; \
+    printf '%s  %s\n' "${sha}" /tmp/cua-driver.tar.gz | sha256sum -c -; \
+    tar -xzf /tmp/cua-driver.tar.gz -C /opt/cua-driver; \
+    rm -f /tmp/cua-driver.tar.gz; \
     ln -sf /opt/cua-driver/cua-driver /usr/local/bin/cua-driver; \
     /usr/local/bin/cua-driver --version
 
