@@ -1371,6 +1371,11 @@ spec:
                 memory: 256Mi
     # No fsGroup: the init container sets owner and mode instead (see there).
     defaultPodOptions:
+      # The homelab-mcp package on ghcr is private (2026-11-29), so every pod
+      # here (worker, web, feed-proxy) pulls with this credential
+      # (externalsecret-ghcr.yaml, item ghcr-pull).
+      imagePullSecrets:
+        - name: ghcr-pull
       securityContext:
         runAsNonRoot: true
         runAsUser: 65532
