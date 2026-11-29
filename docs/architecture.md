@@ -31,6 +31,7 @@ Flux syncs `kubernetes/apps` from this GitHub repository. The branch in
 | Public DNS | external-dns to Cloudflare, external gateway only | app v0.24.0, chart 1.23.0 |
 | Internal DNS | external-dns plus MikroTik webhook | webhook v1.6.3 |
 | Public reach | cloudflared tunnel to `envoy-external` | cloudflared 2026.10.3 |
+| Tailnet reach | Tailscale operator, Connector `home` subnet router to `envoy-internal`, the router's DNS and Stalwart's mail address, no IngressClass (see [tailscale.md](platform/tailscale.md), ADR 0012) | chart 1.104.4 |
 | Secrets | External Secrets, 1Password SDK | chart 2.14.0 |
 | Block | Rook-Ceph, 3 replicas, host failure domain | 1.21.1 |
 | Media | NFS static volumes, class `nfs-media` | no provisioner |
@@ -38,24 +39,29 @@ Flux syncs `kubernetes/apps` from this GitHub repository. The branch in
 | Postgres backup | Barman Cloud plugin | chart 0.8.1, app v0.15.1 |
 | PVC backup | VolSync restic | chart 0.17.0 |
 | Metrics | kube-prometheus-stack, in-cluster Alertmanager off | chart 92.14.0 |
+| Dashboards and on-call | Grafana in namespace `grafana`, Grafana OnCall OSS beside it (see [grafana.md](platform/grafana.md)) | Grafana 12.3.11, OnCall v1.16.11 |
 | Node features | Node Feature Discovery, master and worker | chart 0.20.1 |
 | Node upgrades | tuppr | chart 0.5.10 |
 | Image pull cache | spegel | 0.8.0 |
 | Dependency updates | Renovate | 44.188.2 |
-| Actions runners | ARC scale sets, one per private repo (see actions-runners.md) | chart 0.15.1 |
+| Actions runners | ARC scale sets, one per private repo (see [actions-runners.md](platform/actions-runners.md)) | chart 0.15.1 |
 | Dashboard | Headlamp, read-only, internal gateway | chart 0.46.0 |
-| Matrix | Tuwunel, `ryanholt.net`, external gateway (see matrix.md) | v1.9.4 |
-| Agents | Hermes Agent, one `hermes-<bot>` namespace per bot: agent pod (runc) plus screen pod (`kata-qemu`), Matrix `@chief` (see hermes.md) | v0.23.0 |
-| Website | `ryanholt.net` static site, nginx-unprivileged, external gateway (see website.md) | 1.31.7 |
+| Matrix | Tuwunel, `ryanholt.net`, external gateway (see [matrix.md](apps/matrix.md)) | v1.9.4 |
+| Mail | Stalwart: data on `postgres17`, blobs in Ceph RGW bucket `stalwart-blobs`, LoadBalancer `10.45.10.25` for SMTP and IMAP, internal gateway for the WebUI, accounts from Pocket ID, inbound from the internet through a Stalwart edge relay on Vultr over the tailnet, Bulwark webmail (see [mail.md](apps/mail.md), ADR 0013, 0014, 0015, 0017) | v1.1.0, Bulwark 1.21.1 |
+| Home automation | EMQX (one node), zigbee2mqtt, Z-Wave JS UI (USB stick on one sled) and Home Assistant (`vlan30` `10.30.0.32`, recorder on `postgres17`, config from hass-config by git-sync); shipped at replicas 0, moving from Forge (see [home-automation.md](apps/home-automation.md), ADR 0018) | EMQX 6.3.3, zigbee2mqtt 2.14.2, Z-Wave JS UI 11.27.0, Home Assistant 2026.10.1 |
+| Agents | Hermes Agent, one `hermes-<bot>` namespace per bot: agent pod (runc) plus screen pod (`kata-qemu`), Matrix `@chief` (see [hermes.md](apps/hermes.md)) | v0.23.0 |
+| Website | `ryanholt.net` static site, nginx-unprivileged, external gateway (see [website.md](apps/website.md)) | 1.31.7 |
+| Food inventory | Grocy, moving off Forge, SQLite on Ceph RBD, internal gateway with a per-person Pocket ID identity header, one replica. Waits for the Forge copy before it starts (see [grocy.md](apps/grocy.md)) | LinuxServer.io `v4.7.1-ls352` |
+| Workout log | replog, moving off Forge, SQLite on Ceph RBD, public gateway, one replica. Merging does not move the name off Forge (see [replog.md](apps/replog.md)) | `sha-7f52207d2a05d806981852e34752b68fa43986b3` |
 
 Chart tags that the plan did not name (spegel, CoreDNS, metrics-server,
 reloader, echo, app-template, tuppr, kube-prometheus-stack, cloudflared)
 are the current pins from onedr0p/cluster-template or the chart repo as of
 27 Oct 2026. Renovate is expected to move them. The Actions runner
 policy, the GitHub App, and each repository's `runs-on` name are in
-[actions-runners.md](actions-runners.md). Headlamp's URL, read-only
-ServiceAccount, and how to grant write later are in
-[headlamp.md](headlamp.md).
+[actions-runners.md](platform/actions-runners.md). Headlamp's URL, its Pocket ID login to
+the API server, and who gets which rights are in
+[headlamp.md](platform/headlamp.md).
 
 ## Networks
 
@@ -83,9 +89,10 @@ VLAN themselves. The phones are on VLAN 30. Cameras are on VLAN 50
 (`10.50.0.0/16`) and are reached by routed unicast. The VLAN 30 gateway
 is `10.30.0.1`. Scrypted's address is `10.30.0.31/16`, which has to stay
 outside the wireless DHCP pool `10.30.100.0/24`. The app is
-`kubernetes/apps/scrypted`. ADR 0008 and [scrypted.md](scrypted.md).
+`kubernetes/apps/scrypted`. ADR 0008 and [scrypted.md](apps/scrypted.md).
+Home Assistant's address is `10.30.0.32/16` (ADR 0018).
 Cilium `cni.exclusive` is false
-and `devices` stays `ens1f0`. See [multus.md](multus.md) and ADR 0007.
+and `devices` stays `ens1f0`. See [multus.md](platform/multus.md) and ADR 0007.
 
 Cilium advertises LoadBalancer IPs only. The pool is `10.45.0.0/16`, the
 same `CiliumLoadBalancerIPPool` block as v1. Envoy reuses the v1 gateway
@@ -137,7 +144,7 @@ keeps its Receiver token. The client secret is Kustomization
 `envoy-gateway-auth` in namespace `network`, which nothing else waits on. While that secret is
 missing, Envoy Gateway answers the protected routes with 500. The label,
 the path bypass, and the Pocket ID client settings are in
-[gateway-auth.md](gateway-auth.md).
+[gateway-auth.md](platform/gateway-auth.md).
 
 ## Data
 
@@ -146,22 +153,28 @@ Rook `useAllDevices` stays false. `devicePathFilter` matches the three
 disk is `ata5` and does not match. `wipeDevicesFromOtherClusters` stays
 true; the v1 Ceph data on those disks is wiped on install.
 
-STATE and EPHEMERAL are LUKS2 with a `nodeID` key. The chassis has no TPM
-module. sled-1's Talos dmesg on 27 Oct 2026 was `No TPM chip found` /
-`TPM device is not available`. Secure Boot stays off. See `talos/README.md`.
+STATE and EPHEMERAL are not encrypted. The planned LUKS2 `nodeID` key does
+not work on these boards. The chassis has no TPM module (sled-1's Talos
+dmesg on 27 Oct 2026 was `No TPM chip found` / `TPM device is not
+available`), and Talos refuses to derive a `nodeID` key from the boards'
+SMBIOS machine UUID. Secure Boot stays off. See `talos/README.md`.
 
 Cluster `postgres17` in `cnpg-system` is the shared PostgreSQL 17 database
 (`ghcr.io/cloudnative-pg/postgresql:17.9`, two instances, `ceph-block`).
 LiteLLM's database is the first one on it. ADR 0006 and
-[litellm.md](litellm.md). `ScheduledBackup` `postgres17-daily` takes an
+[litellm.md](apps/litellm.md). `ScheduledBackup` `postgres17-daily` takes an
 online volume snapshot through `csi-ceph-block`. Those snapshots stay on
 Ceph. The copy that leaves the chassis is the Barman Cloud plugin to
 Cloudflare R2: continuous WAL archiving plus a daily base backup
 (`postgres17-r2-daily`), 30-day recovery window. See
-[postgres17.md](postgres17.md).
+[postgres17.md](platform/postgres17.md).
 
-VolSync is installed. ReplicationSource objects are examples only.
-It waits on `snapshot-controller` in `kube-system` (chart 0.1.2, external
+VolSync copies app volumes to Cloudflare R2 with restic. The
+ReplicationSource for a volume is in that app's `backup/` folder: Grafana,
+Grafana OnCall, homelab-mcp, Tuwunel and OpenProject. Hindsight's is in
+its `app/` folder, and each Hermes bot gets one from the `hermes-bot`
+component. They share 1Password item `volsync-r2-template`, with one
+repository path per volume. VolSync waits on `snapshot-controller` in `kube-system` (chart 0.1.2, external
 snapshotter v8.7.0). That chart also carries the VolumeSnapshot CRDs.
 `ceph-block` has VolumeSnapshotClass `csi-ceph-block`.
 
@@ -170,6 +183,15 @@ when `csi.createCsiOperatorResources` is true. The RBD and CephFS Driver
 CRs come from the `ceph-csi-drivers` chart, not from the operator chart.
 The provisioner names are `rook-ceph.rbd.csi.ceph.com` and
 `rook-ceph.cephfs.csi.ceph.com`.
+
+The cluster values do not override `cephObjectStores`, so the
+rook-ceph-cluster chart default applies: CephObjectStore
+`ceph-objectstore` (metadata 3x replicated, data erasure coded 2+1, one
+RGW instance on port 80) and bucket StorageClass `ceph-bucket`
+(`reclaimPolicy: Delete`). Apps claim a bucket with an
+ObjectBucketClaim. The first is Stalwart's `stalwart-blobs`
+([mail.md](apps/mail.md)). RGW data stays on the chassis; each app copies its
+own bucket off it.
 
 Ceph itself is the rook-ceph-cluster chart default,
 `quay.io/ceph/ceph:v20.2.4`. CSI CephX users are generation 2
@@ -184,19 +206,38 @@ Prometheus Operator CRDs come from `prometheus-operator-crds` 32.0.2.
 Bootstrap applies them once. The Flux HelmRelease of that chart is the
 only day-2 owner (`install.crds` and `upgrade.crds` are `CreateReplace`).
 kube-prometheus-stack does not manage CRDs. kube-prometheus-stack runs
-Prometheus and not Alertmanager or Grafana.
+Prometheus and not Alertmanager or Grafana. Grafana and Grafana OnCall run
+in namespace `grafana` ([grafana.md](platform/grafana.md)).
 Prometheus labels every series and alert `cluster=k8s-holthome` and sends
 alerts to `https://am.holthome.net:443`. That name is Forge's Caddy vhost
 (`hosts/forge/infrastructure/monitoring-ui.nix`). Its A record is
 `10.20.0.30`, which is on `10.20.0.0/16`. The Alertmanager process listens
-on `127.0.0.1:9093` only. Caddy requires a Pocket ID admin session and has
-no API key, so the cluster's `POST /api/v2/alerts` is refused until Forge
-allows that path from the sleds.
+on `127.0.0.1:9093` only. Caddy requires a Pocket ID admin session for the
+UI and every other path, but bypasses it for `POST /api/v2/alerts` from
+the four sled addresses (`10.20.10.20/32` through `10.20.10.23/32`), so
+the cluster's alerts are delivered. Pods reach Forge from those addresses
+because Cilium masquerades traffic leaving the pod CIDR.
+
+Prometheus selects every ServiceMonitor, PodMonitor, PrometheusRule,
+Probe and ScrapeConfig in every namespace. No `release` label is needed.
+Rook's ServiceMonitors set `cluster=rook-ceph` on Ceph series, which
+overrides the external label. An alert relabel rule changes Ceph alerts
+back to `cluster=k8s-holthome` before they are sent; the stored Ceph
+series keep `cluster=rook-ceph`. Rook creates the Ceph alert rules
+(`prometheus-ceph-rules` in `rook-ceph`). Monitors for Flux controllers
+and Envoy Gateway live in
+`observability/kube-prometheus-stack/app/monitors/`, so `flux-instance`
+and `envoy-gateway` do not depend on the Prometheus CRDs. Node NIC alerts
+(`NodeNicErrors`, `NodeNicLinkFlapped`) are in `rules/node-network.yaml`
+next to them, because the chart's default network alerts did not fire on
+the November 2026 sled-1 frame errors.
 
 ## What stays off the cluster
 
-Plex, transcode, home automation, USB radios, and Pocket ID stay on
-Forge. Scrypted runs here and reaches the cameras on VLAN 50 from its
+Plex, transcode, and Pocket ID stay on Forge. Home automation (Home
+Assistant, zigbee2mqtt, Z-Wave JS UI with its USB stick, and EMQX) is
+moving here, ADR 0018 and [home-automation.md](apps/home-automation.md).
+Scrypted runs here and reaches the cameras on VLAN 50 from its
 VLAN 30 address. ADR 0008. The NAS boxes serve files and backups. They
 are not Kubernetes nodes. Garage on the backup NAS is a NixOS change,
 not a manifest in this repo.

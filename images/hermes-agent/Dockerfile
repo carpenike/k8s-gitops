@@ -1,10 +1,10 @@
 # Hermes agent pod image: upstream nousresearch/hermes-agent, unchanged, plus
 # what Hermes would otherwise fetch at runtime (the agent pod has no internet
 # egress). Each piece is inert unless the bot's inputs turn it on
-# (docs/hermes.md):
+# (docs/apps/hermes.md):
 #   - the Outlook MCP server (Softeria ms-365-mcp-server): OUTLOOK_MCP_ENABLED
 #   - the Hindsight memory provider plugin and hindsight-client:
-#     HINDSIGHT_ENABLED (docs/hermes-memory.md)
+#     HINDSIGHT_ENABLED (docs/apps/hermes-memory.md)
 #   - the matrix-profile plugin (local, matrix-profile/): the bot changes its
 #     own Matrix display name (mirrored to the Hermes profile name) and
 #     avatar; MATRIX_PROFILE_TOOLS
@@ -17,7 +17,7 @@
 # vectorize-io/hindsight d952b6e655fccab4581ee0722b51c5f103873d12, plugin
 # 1.2.3, the commit Hermes v0.22.6's plugin-catalog/hindsight.yaml named; the
 # v0.23.0 catalog names f14cc1e, plugin 1.2.4 with hindsight-client 1.x, not
-# taken yet: docs/hermes-memory.md) and hindsight-client by
+# taken yet: docs/apps/hermes-memory.md) and hindsight-client by
 # hindsight/requirements.txt (hashes).
 
 ARG HERMES_AGENT_IMAGE=docker.io/nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002
@@ -59,13 +59,17 @@ RUN /opt/hermes/.venv/bin/python -c "import hindsight_client, aiohttp_retry; fro
 # matrix-profile (local plugin, matrix-profile/): tools matrix_get_profile,
 # matrix_set_display_name, matrix_set_avatar. Copied into
 # $HERMES_HOME/plugins and listed in plugins.enabled by the component's init
-# container when MATRIX_PROFILE_TOOLS is on. Build check: discovery loads it
-# and its three tools register.
+# container when MATRIX_PROFILE_TOOLS is on. Build checks: discovery loads it
+# and its three tools register; the avatar mirror writes a 256x256 PNG to
+# assets/avatar.png and ui_meta["hermes-bots"]["image"] and bumps the key's
+# revision, keeping the rest of profile.yaml.
 COPY matrix-profile /opt/hermes-plugins/matrix-profile
+COPY matrix-profile-check.py /tmp/matrix-profile-check.py
 RUN HERMES_HOME=/tmp/hermes-plugin-check sh -c ' \
          mkdir -p "$HERMES_HOME/plugins" \
          && cp -r /opt/hermes-plugins/matrix-profile "$HERMES_HOME/plugins/matrix-profile" \
          && printf "plugins:\n  enabled:\n    - matrix-profile\n" > "$HERMES_HOME/config.yaml" \
          && cd /opt/hermes \
-         && /opt/hermes/.venv/bin/python -c "import sys; sys.path.insert(0, \"/opt/hermes\"); from hermes_cli.plugins import discover_plugins; discover_plugins(); from tools.registry import registry; names = (\"matrix_get_profile\", \"matrix_set_display_name\", \"matrix_set_avatar\"); missing = [n for n in names if registry.get_entry(n) is None]; assert not missing, missing; print(\"matrix-profile plugin ok\")"' \
-    && rm -rf /tmp/hermes-plugin-check
+         && /opt/hermes/.venv/bin/python -c "import sys; sys.path.insert(0, \"/opt/hermes\"); from hermes_cli.plugins import discover_plugins; discover_plugins(); from tools.registry import registry; names = (\"matrix_get_profile\", \"matrix_set_display_name\", \"matrix_set_avatar\"); missing = [n for n in names if registry.get_entry(n) is None]; assert not missing, missing; print(\"matrix-profile plugin ok\")" \
+         && /opt/hermes/.venv/bin/python /tmp/matrix-profile-check.py' \
+    && rm -rf /tmp/hermes-plugin-check /tmp/matrix-profile-check.py

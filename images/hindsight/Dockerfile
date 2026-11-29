@@ -1,5 +1,5 @@
 # Hindsight memory server for the Hermes bots (namespace hermes-memory;
-# docs/hermes-memory.md).
+# docs/apps/hermes-memory.md).
 #
 # Base: vectorize-io's hindsight-api 1.2.0, the full (non-slim) API image the
 # Helm chart deploys, which bakes the local embedding model
@@ -14,8 +14,8 @@
 # ships extensions only as source to copy into a derived image; this follows
 # its own Dockerfile. One local change: list_tenants() also returns the base
 # schema, so startup migrates it and installs the maintenance routines
-# (docs/hermes-memory.md).
-ARG HINDSIGHT_IMAGE=ghcr.io/vectorize-io/hindsight-api:1.2.0@sha256:ef1a5ac515a7652fbff605277d44a39e7616e421503c61841189e63ef6db6705
+# (docs/apps/hermes-memory.md).
+ARG HINDSIGHT_IMAGE=ghcr.io/vectorize-io/hindsight-api:1.3.0@sha256:c054765e9196fb1fe63497be06bcb55256c9024cc9314f951dc59858985ab242
 FROM ${HINDSIGHT_IMAGE}
 
 COPY hindsight_ext_static_keys_tenant /app/extensions/hindsight_ext_static_keys_tenant

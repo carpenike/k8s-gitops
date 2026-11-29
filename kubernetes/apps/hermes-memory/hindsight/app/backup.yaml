@@ -17,7 +17,7 @@ spec:
       protocol: TCP
 ---
 # Nightly logical backup of database hindsight (every bot's schema), required
-# before any real memory goes in. docs/hermes-memory.md has the restore steps.
+# before any real memory goes in. docs/apps/hermes-memory.md has the restore steps.
 #
 # pg_dump -Fc from the same image and version as postgres17, as role
 # hindsight, onto PVC hindsight-dumps (7 kept). VolSync copies that volume to
@@ -54,7 +54,7 @@ spec:
           containers:
             - name: pg-dump
               # renovate: datasource=docker depName=ghcr.io/cloudnative-pg/postgresql
-              image: ghcr.io/cloudnative-pg/postgresql:17.9@sha256:ae81813008a9ef66ee9b348114c96d11c204981ac0d74b38f07fae4174c2973e
+              image: ghcr.io/cloudnative-pg/postgresql:17.11@sha256:70664ebcfa1100361b5bdc28bbf06fdbe08db2dc4ad7bd14de33c5e05fe8ea8e
               command:
                 - /bin/sh
                 - -c

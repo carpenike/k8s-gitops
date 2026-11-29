@@ -5,3 +5,7 @@ kind: Kustomization
 resources:
   - ./helmrelease.yaml
   - ./ocirepository.yaml
+  - ./monitors/flux.yaml
+  - ./monitors/envoy-gateway.yaml
+  - ./monitors/mx-edge.yaml
+  - ./rules/node-network.yaml

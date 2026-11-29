@@ -39,16 +39,17 @@ updated in a pull request.
   and the boot-disk selector are the 27 Oct 2026 preflight. Passwords stay
   out of git. See `docs/architecture.md` and ADR 0004.
 - SOPS personal access is the YubiKey fingerprint in `.sops.yaml`. Do not
-  generate or commit an age private key. See `docs/sops.md`.
-- Site-specific values stay as the placeholders in `docs/placeholders.md`
+  generate or commit an age private key. See `docs/platform/sops.md`.
+- Site-specific values stay as the placeholders in `docs/history/placeholders.md`
   and `cluster.example.toml`.
 - Do not generate an age key, a deploy key, or a webhook token and commit
   the result. Bootstrap commands in `bootstrap/README.md` are run by a
   person, on a workstation, with values that never enter git.
 - Do not point Flux at a live cluster from CI. Workflows install nothing
-  and use no GitHub secrets. Three exceptions: `hermes-screen-image.yaml`,
-  `hermes-agent-image.yaml` and `hindsight-image.yaml` build
-  `images/hermes-screen`, `images/hermes-agent` and `images/hindsight` and
+  and use no GitHub secrets. Four exceptions: `hermes-screen-image.yaml`,
+  `hermes-agent-image.yaml`, `hindsight-image.yaml` and
+  `openproject-mcp-image.yaml` build `images/hermes-screen`,
+  `images/hermes-agent`, `images/hindsight` and `images/openproject-mcp` and
   push them to `ghcr.io/carpenike` with the built-in `GITHUB_TOKEN`
   (`packages: write`). They deploy nothing; manifests pin the pushed
   digests.
@@ -57,7 +58,7 @@ updated in a pull request.
   for a second interface (ADR 0007). Do not add another primary CNI.
   One HTTP gateway (Envoy Gateway), one block store (Rook-Ceph), one
   secrets operator (External Secrets). Do not add the overlapping
-  pieces called out in `docs/lessons-from-v1.md`.
+  pieces called out in `docs/history/lessons-from-v1.md`.
 
 ## Layout
 
@@ -69,13 +70,26 @@ talos/topf.yaml
 talos/all/                 patches for every node
 talos/control-plane/       patches for control-plane nodes
 bootstrap/helmfile/        first install, before Flux syncs the repo
+docs/architecture.md       what runs, and why it is shaped this way
+docs/platform/             shared services: ingress login, secrets, Postgres
+docs/apps/                 one guide per application
 docs/adr/                  decisions
+docs/history/              records of the build and the moves from Forge
 kubernetes/examples/       not reconciled
 ```
 
 `kubernetes/apps` has no root kustomization. The Flux instance sync path
 is that directory, and kustomize-controller includes each child that has a
 `kustomization.yaml`.
+
+## Grok routines
+
+When Ryan pastes a Grok bot's routine handoff (a public spec, a private
+block, and what can't move), follow
+`.github/instructions/hermes-routines.instructions.md`. The routine goes
+into the bot's `routines.yaml`, and the private block goes to 1Password,
+never into git. For Claude Code, `.claude/skills/graduate-grok-routine`
+points to the same file; it holds no rules of its own.
 
 ## Checks
 
@@ -86,9 +100,16 @@ bash scripts/validate.sh
 ```
 
 CI runs the same steps in `.github/workflows/validate.yaml`: yamllint,
-kubeconform, a check that any `*.sops.yaml` is encrypted, helm template,
-gitleaks on the working tree, and `renovate-config-validator` for Renovate
-44.188.2.
+kubeconform, a check that any `*.sops.yaml` is encrypted, a doc link
+check, helm template, gitleaks on the working tree, and
+`renovate-config-validator` for Renovate 44.188.2.
+
+`scripts/check-doc-links.sh` fails on a relative Markdown link or
+`#anchor` that does not resolve, and on any `docs/<name>.md` path named in
+a manifest, script or prompt that does not exist. Renaming a doc or a
+heading means fixing every mention in the same pull request. A `docs/`
+path that belongs to another repository goes in the `EXTERNAL_DOCS` list
+at the top of that script.
 
 kubeconform checks the HelmRelease objects, not their `spec.values`.
 `scripts/helm-template.sh` builds each Flux Kustomization, applies its
