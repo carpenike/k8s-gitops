@@ -38,7 +38,7 @@ SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 # k8s-gitops: Renovate bumps both versions below (the annotations; the
 # trycua/cua tag format is handled in .renovaterc.json5).
 # renovate: datasource=github-releases depName=trycua/cua
-ARG CUA_DRIVER_VERSION=0.41.3
+ARG CUA_DRIVER_VERSION=0.63.1
 # sha256 of cua-driver-rs-<version>-linux-<arch>-binary.tar.gz, checked before extraction:
 # the tarball becomes a root-owned binary on PATH in the published default sandbox, so a
 # replaced release asset must fail the build. Re-hash both assets when bumping the version.
