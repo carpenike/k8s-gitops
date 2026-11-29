@@ -78,6 +78,12 @@ spec:
           permissions:
             image: &mcpImage
               # Built by carpenike/mcp .github/workflows/image.yml from main
+              # bb19d09 (carpenike/mcp#217): Ledger ports (paydays, seasonal
+              # bills, statement checks, unbooked loan payments, feed rhythm),
+              # obligation matcher and finances_room floor fixes, export prune
+              # windows, line-break injection fix in the finance doc appends.
+              # Also carries 3cdc098 0.88.3 (#216) 4xx request-log reasons.
+              # Digest from the image workflow run 46275796328 push log.
               # f712946, 0.88.2 (carpenike/mcp#215): meals tools register on
               # FastMCP; jobs run without the OAuth env. Also carries 1442817
               # 0.88.1 (#211) House Sensors see HA-labelled entities.
@@ -210,7 +216,7 @@ spec:
               # follows a floating tag and this pins the immutable sha- one,
               # so it is bumped by hand on every release.
               repository: ghcr.io/carpenike/homelab-mcp
-              tag: sha-f712946f26ff207b10aa64c060a17ef718fe5c89@sha256:8fe148d706b62c753b653e5405e186edc6402b76e8a2da3f02c6fcbb0e37c182
+              tag: sha-bb19d091f56f9a1aa29d4bff739a87f39a642acb@sha256:54034bfd0bfd674e7e1de087943fef0e480879708155b83281423cc606ce0ca9
             command:
               - /bin/sh
               - -c
@@ -605,8 +611,8 @@ spec:
               # administration.
               # /mcp/agent/<platform>: one view per agent platform, shared by
               # all its bots. Each bot that logs in still gets its own token;
-              # what they share is the tool list. Grokbot's own list: Hermes'
-              # tools plus the school reads (car-ride check-in, the kitchen
+              # what they share is the tool list. Grokbot's own list: the
+              # finance summary and context tools (the old Hermes set) plus the school reads (car-ride check-in, the kitchen
               # paper), the Cooklang reads (cookbook shopping lists) plus
               # cooklang_create_recipe for NYT imports (Ryan, 2026-11-28; no
               # update or delete) and every MFP tool, reads and writes including
@@ -637,11 +643,15 @@ spec:
               # store item number and books no stock) and grocy_update_product
               # (attach an item number, shelf life, minimum, staple interval).
               # Master data only; still no stock counts, consume, transfer or undo.
-              # Finances (Ryan, 2026-11-12, for Steward): transaction search
-              # and finances_categorize, which sets only category and notes
-              # (never amount, payee, account or date). No rule, payee-merge,
-              # loan or other ledger writes. Its audit line names
-              # view=/mcp/agent/grokbot from 0.63.1.
+              # Finances (Ryan, 2026-11-12, for Steward): transaction search.
+              # finances_categorize was removed (Ryan, 2026-11-29, finance
+              # review S3): a bot could categorize with nobody reviewing it.
+              # Steward files suggested categories with finances_context_add,
+              # and they are applied in the monthly review. Steward owns the
+              # finances domain, so it reads the governance docs and appends
+              # decisions and ticklers (finances_docs_get,
+              # finances_decision_append, finances_tickler_append; review S4).
+              # No rule, payee-merge, loan or other ledger writes.
               # Withings reads (Ryan, 2026-11-18): withings_get_measurements and
               # withings_trend, weigh-ins and blood pressure. Read-only; there
               # are no Withings writes.
@@ -710,6 +720,13 @@ spec:
               # additions to those lists -- deliberately: a new finance tool
               # should be an explicit decision here, which is the same reason
               # scope_definitions.py refuses to derive lists by subtraction.
+              # Trimmed (Ryan, 2026-11-29, finance review S2): no
+              # finances_rule_create / _rule_delete, finances_payee_merge or
+              # the two loan adjustment posts. Those rewrite history across
+              # many rows; they stay on /mcp/full.
+              # /mcp/agent/hermes: homelab_list_status only (Ryan, 2026-11-29,
+              # finance review S5). The finance scribe tools in scope:hermes
+              # are no longer used by any Hermes bot, and Hank has its own view.
               # /mcp/agent/hank: Hank (Hermes) alone, for incident notes and ops
               # messages (Ryan, 2026-11-13). Vault: read Tech, write only
               # Personal/Tech/Incidents, append only to the Tech Inbox
@@ -756,7 +773,7 @@ spec:
                 {"path": "/mcp/full", "name": "Home (full)", "tools": "all",
                  "read_scope": "home.read", "write_scope": "home.write",
                  "connect_scopes": "all", "users": ["ryan@ryanholt.net"]},
-                {"path": "/mcp/agent/hermes", "name": "Hermes", "tools": "scope:hermes",
+                {"path": "/mcp/agent/hermes", "name": "Hermes", "tools": ["homelab_list_status"],
                  "read_scope": "hermes", "users": ["ryan@ryanholt.net"]},
                 {"path": "/mcp/agent/grokbot", "name": "Grokbot",
                  "tools": ["finances_sync_status", "finances_monthly_summary",
@@ -764,7 +781,9 @@ spec:
                  "finances_buffer", "finances_room", "finances_context_add",
                  "finances_context_list", "finances_clarify_candidates",
                  "finances_ticklers", "finances_sentinel",
-                 "finances_transactions", "finances_categorize", "homelab_list_status",
+                 "finances_transactions", "finances_docs_get",
+                 "finances_decision_append", "finances_tickler_append",
+                 "homelab_list_status",
                  "school_list_children", "school_list_courses", "school_get_upcoming_work",
                  "school_get_missing_work", "school_get_grades", "school_get_assignment",
                  "school_get_announcements", "school_list_staff", "school_get_sync_status",
@@ -868,13 +887,11 @@ spec:
                  "finances_context_add", "finances_context_consume",
                  "finances_context_list", "finances_debt_status",
                  "finances_decision_append", "finances_docs_get",
-                 "finances_loan_adjustment_post", "finances_loan_adjustments",
-                 "finances_loan_statement_adjustment_post", "finances_monthly_summary",
-                 "finances_net_worth", "finances_overview", "finances_payee_merge",
+                 "finances_loan_adjustments", "finances_monthly_summary",
+                 "finances_net_worth", "finances_overview",
                  "finances_payees", "finances_payoff_projection",
                  "finances_planned_append", "finances_reconcile", "finances_recurring",
-                 "finances_room", "finances_rule_create", "finances_rule_delete",
-                 "finances_rules_list", "finances_sentinel", "finances_subscriptions",
+                 "finances_room", "finances_rules_list", "finances_sentinel", "finances_subscriptions",
                  "finances_sync_status", "finances_tickler_append", "finances_ticklers",
                  "finances_transactions", "finances_trend", "school_get_announcements",
                  "school_get_assignment", "school_get_grades", "school_get_missing_work",
@@ -979,10 +996,10 @@ spec:
           actual:
             image:
               # Built by carpenike/mcp .github/workflows/image.yml from main
-              # (f712946, 0.88.2). Moves with the app image above. Digest
-              # confirmed from GHCR.
+              # (bb19d09, carpenike/mcp#217). Moves with the app image above.
+              # Digest from the image workflow run 46275796328 push log.
               repository: ghcr.io/carpenike/homelab-mcp-actual-sidecar
-              tag: sha-f712946f26ff207b10aa64c060a17ef718fe5c89@sha256:113a76c1c2f3da933f1d26fe6411532ed95508c73bd60791f44126b2bc481e71
+              tag: sha-bb19d091f56f9a1aa29d4bff739a87f39a642acb@sha256:4ded41b9605a3f98b94ecd947b39548314cf81bd6b61fbeb44ee54b9fd7e4960
             env:
               SIDECAR_HOST: 127.0.0.1
               SIDECAR_PORT: "9210"
