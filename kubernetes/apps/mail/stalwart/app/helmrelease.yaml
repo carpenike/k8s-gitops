@@ -1,6 +1,6 @@
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/helm.toolkit.fluxcd.io/helmrelease_v2.json
-# ADR 0013 and docs/mail.md.
+# ADR 0013 and docs/apps/mail.md.
 #
 # Stores:
 # - data and full-text search: database stalwart on postgres17 (config.json
@@ -17,7 +17,9 @@
 # database, managed from the WebUI or stalwart-cli apply. On an empty store
 # Stalwart creates the listeners smtp 25, submissions 465, imaps 993, pop3s
 # 995, sieve 4190, https 443 and http 8080
-# (crates/common/src/manager/defaults.rs at v1.1.0).
+# (crates/common/src/manager/defaults.rs at v1.1.0). Here pop3s and https
+# are deleted (nothing used POP3; HTTPS terminates at envoy-internal), and
+# submission 587 and smtp-edge 2525 are added (docs/apps/mail.md).
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata:
@@ -54,7 +56,7 @@ spec:
             image:
               repository: docker.io/stalwartlabs/stalwart
               # renovate: datasource=docker depName=docker.io/stalwartlabs/stalwart
-              tag: v1.1.0@sha256:f772aa6ef8cd8018969fa491640f1436b0270eb14e2c219b5f37f1a77020837e
+              tag: v1.2.1@sha256:ed3153af935f0125ed0424b2a6d7d5891915a9249189dda76860a27f906b64ea
             args:
               - --config
               - /etc/stalwart/config.json
@@ -64,7 +66,8 @@ spec:
               # Base URL in OAuth, OIDC and JMAP discovery documents.
               STALWART_PUBLIC_URL: https://mail.${SECRET_DOMAIN}
             envFrom:
-              # STALWART_DB_PASSWORD, STALWART_RECOVERY_ADMIN
+              # STALWART_DB_PASSWORD, STALWART_RECOVERY_ADMIN,
+              # STALWART_CLOUDFLARE_TOKEN, STALWART_SMTP2GO_PASSWORD
               - secretRef:
                   name: stalwart
               # AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY for the blob store,
@@ -72,6 +75,11 @@ spec:
               # store reads them as EnvironmentVariable sources.
               - secretRef:
                   name: stalwart-blobs
+              # STALWART_METRICS_USERNAME, STALWART_METRICS_PASSWORD for the
+              # Prometheus endpoint's Basic auth (externalsecret.yaml).
+              - secretRef:
+                  name: stalwart-metrics
+                  optional: true
             # Exec, not HTTP, so the network policy needs no host ingress.
             # The image ships curl for its own HEALTHCHECK.
             probes:
@@ -163,8 +171,6 @@ spec:
             port: 587
           imaps:
             port: 993
-          pop3s:
-            port: 995
           sieve:
             port: 4190
           # Listener smtp-edge: mail relayed by the Vultr edge (ADR 0014)
@@ -182,6 +188,25 @@ spec:
         ports:
           http:
             port: 8080
+    # Stalwart's own metrics (Metrics › Prometheus, Basic auth), on the
+    # HTTP listener. Prometheus picks up every ServiceMonitor.
+    serviceMonitor:
+      app:
+        service:
+          identifier: http
+        labels:
+          release: kube-prometheus-stack
+        endpoints:
+          - port: http
+            path: /metrics/prometheus
+            interval: 60s
+            basicAuth:
+              username:
+                name: stalwart-metrics
+                key: STALWART_METRICS_USERNAME
+              password:
+                name: stalwart-metrics
+                key: STALWART_METRICS_PASSWORD
     configMaps:
       config:
         data:

@@ -21,10 +21,25 @@ spec:
           labels:
             severity: warning
           annotations:
-            summary: homelab-mcp is not being scraped
+            summary: a homelab-mcp web pod is not being scraped
             description: >-
-              Prometheus has had no /metrics from homelab-mcp for 10 minutes.
-              Claude's MCP connectors at mcp.<domain> are probably down too.
+              Prometheus has had no /metrics from a homelab-mcp web pod for 10
+              minutes. With both down, Claude's MCP connectors at mcp.<domain>
+              are down too.
+        - alert: HomelabMcpWorkerDown
+          expr: |
+            up{namespace="homelab-mcp",job="homelab-mcp-worker"} == 0
+              or absent(up{namespace="homelab-mcp",job="homelab-mcp-worker"})
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: the homelab-mcp worker is not being scraped
+            description: >-
+              Prometheus has had no /metrics from the homelab-mcp worker for
+              10 minutes. vault_*, finances_*, meals_*, signal_send and email
+              sends answer worker_unavailable, and the finance jobs and
+              Signal capture may be stopped.
         - alert: HomelabMcpMfpAuthExpired
           # Set by the client on a 401/403 or a refused token refresh; the
           # mfp tools then return an auth error, never empty data.
@@ -67,7 +82,7 @@ spec:
             description: >-
               The obsidian-sync container has not been running for 15 minutes.
               Check its log (kubectl -n homelab-mcp logs deploy/homelab-mcp -c
-              obsidian-sync); docs/homelab-mcp.md, "Obsidian Sync".
+              obsidian-sync); docs/apps/homelab-mcp.md, "Obsidian Sync".
         - alert: HomelabMcpObsidianSyncRestarting
           # The liveness probe restarts the client when its lock stops being
           # refreshed (a dead event loop); repeated restarts mean it cannot
@@ -81,22 +96,58 @@ spec:
             description: >-
               obsidian-sync restarted more than twice in an hour. Its log says
               why; if the login was revoked, run the one-time setup again
-              (docs/homelab-mcp.md, "Obsidian Sync").
+              (docs/apps/homelab-mcp.md, "Obsidian Sync").
         - alert: HomelabMcpWithingsTokenUnusable
           # No Withings token on the state volume, or Withings refused it and
           # a refresh. Set at startup and on every withings_* call. Expected
           # until the first authorization, and after a restore (the restored
-          # refresh token has usually already rotated).
+          # refresh token has usually already rotated). One series per
+          # person (`alias`, homelab-mcp 0.70.0).
           expr: homelab_mcp_withings_token_usable{namespace="homelab-mcp"} == 0
           for: 1h
           labels:
             severity: warning
           annotations:
-            summary: Withings needs re-authorizing
+            summary: "Withings needs re-authorizing for {{ $labels.alias }}"
             description: >-
-              The withings tools are refusing calls. Run the one-time
-              authorization in carpenike/mcp README, "Withings posture"
-              (scripts/withings_authorize.py piped into the seed command).
+              The withings tools are refusing calls for {{ $labels.alias }}.
+              Run the one-time authorization for that person
+              (docs/apps/homelab-mcp.md, "Withings": withings_authorize.py
+              piped into `seed --alias <alias>`).
+        - alert: HomelabMcpOauthRefreshReuseRevoked
+          # homelab-mcp 0.68.0+. Reuse detection revoked a refresh-token
+          # family: an already-rotated token was replayed outside the
+          # lost-response grace. Either the chain leaked, or a client lost its
+          # token and is locked out until an interactive login. On 2026-11-16
+          # Hank's Hermes gateway sat in the second state for 33 hours,
+          # replaying every five minutes, and nothing paged. Both outcome
+          # series are exported at 0 from boot, so increase() sees the first.
+          expr: increase(homelab_mcp_oauth_refresh_replays_total{namespace="homelab-mcp",outcome="revoked"}[15m]) > 0
+          labels:
+            severity: warning
+          annotations:
+            summary: A homelab-mcp OAuth client was locked out by refresh-token reuse detection
+            description: >-
+              The app log names the family: kubectl -n homelab-mcp logs
+              deploy/homelab-mcp -c app | grep "reuse detected". A client that
+              repeats it every few minutes has lost its token and must sign in
+              again (for a Hermes bot, hermes mcp login homelab). A single
+              replay nobody can explain may mean a refresh token leaked.
+        - alert: HomelabMcpOauthRefreshReissuedOften
+          # The lost-response grace re-issued a family more than twice in a
+          # day: some client keeps dying or losing responses between our
+          # rotation and saving the new token. Each one is recoverable; a
+          # pattern means the client needs fixing before it loses twice in a
+          # row (the grace is one-shot per rotation).
+          expr: increase(homelab_mcp_oauth_refresh_replays_total{namespace="homelab-mcp",outcome="reissued"}[1d]) > 2
+          labels:
+            severity: info
+          annotations:
+            summary: homelab-mcp keeps re-issuing refresh tokens after lost responses
+            description: >-
+              grep "lost-response re-issue" in the homelab-mcp app log names
+              the family; the client behind it is crashing or timing out
+              mid-refresh.
         - alert: HomelabMcpMfpCookiesExpiringSoon
           # The session cookie's own expiry, read from the cookie file.
           expr: |
@@ -114,6 +165,17 @@ spec:
     # hosts/forge/services/finance-{signal-production,ingestion,snapshots}/
     # alerts.nix with the same expressions, severities and runbook text; the
     # systemd unit and timer checks become checks on the pod's containers.
+    #
+    # Flap damping (FLAP below). On the cluster the Signal status read drops
+    # out in bursts of 2-32 minutes that cluster into one- to two-hour
+    # episodes. listener_healthy, report_status_available, report_attention
+    # and the weekly report_fulfilled all move together. With for: 1-2m (and
+    # none on ReportMissed) each burst fired and resolved: 14 fires a day on
+    # ReportAttention and on ReportMissed{kind="weekly"} in a 24 h replay to
+    # 2026-11-18. for: 5m drops the shortest bursts; keep_firing_for: 30m
+    # holds an alert across the gaps inside an episode, so one episode pages
+    # once. A failure that lasts is still paged 5 minutes in and stays firing;
+    # the cost is a resolve that arrives up to 30 minutes late.
     - name: homelab-mcp-finance-signal
       rules:
         - alert: FinanceSignalPathUnhealthy
@@ -132,7 +194,8 @@ spec:
               recursively chmod state.
         - alert: FinanceSignalListenerUnhealthy
           expr: finance_signal_listener_healthy{namespace="homelab-mcp"} == 0 or absent(finance_signal_listener_healthy{namespace="homelab-mcp"})
-          for: 2m
+          for: 5m  # FLAP
+          keep_firing_for: 30m
           labels: *signal
           annotations:
             summary: Finance Signal capture is disconnected, stale or unverifiable
@@ -155,7 +218,8 @@ spec:
           expr: |
             finance_signal_report_status_available{namespace="homelab-mcp"} == 0
               and on (instance, job, kind) (finance_signal_report_deadline_timestamp_seconds{namespace="homelab-mcp"} > 0)
-          for: 2m
+          for: 5m  # FLAP
+          keep_firing_for: 30m
           labels: *signal
           annotations:
             summary: Current finance report status cannot be verified
@@ -167,7 +231,8 @@ spec:
           expr: |
             finance_signal_report_attention{namespace="homelab-mcp"} == 1
               and on (instance, job, kind) (finance_signal_report_deadline_timestamp_seconds{namespace="homelab-mcp"} > 0)
-          for: 1m
+          for: 5m  # FLAP
+          keep_firing_for: 30m
           labels: *signal
           annotations:
             summary: Current finance report has a non-retryable failure or unknown outcome
@@ -181,6 +246,11 @@ spec:
             (finance_signal_report_fulfilled{namespace="homelab-mcp"} == 0)
               and on (instance, job, kind) (finance_signal_report_deadline_timestamp_seconds{namespace="homelab-mcp"} > 0)
               and on (instance, job, kind) (finance_signal_report_deadline_timestamp_seconds{namespace="homelab-mcp"} < time())
+          # Once a deadline has passed, fulfilled == 0 is all this checks, and
+          # fulfilled reads 0 while the status read is down. So with no for,
+          # every status burst also fired the weekly slot as missed.
+          for: 5m  # FLAP
+          keep_firing_for: 30m
           labels: *signal
           annotations:
             summary: Finance report purpose missed its completion deadline
@@ -328,7 +398,9 @@ spec:
       rules:
         - alert: FinanceSnapshotUnavailable
           expr: finance_snapshot_status_available{namespace="homelab-mcp"} == 0 or absent(finance_snapshot_status_available{namespace="homelab-mcp"})
-          for: 2m
+          # 4-5 minute dips fired it three times in a day; see FLAP above.
+          for: 5m
+          keep_firing_for: 30m
           labels: &snapshot
             severity: high
             service: finance-snapshot

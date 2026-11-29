@@ -10,7 +10,7 @@ decision-makers: Ryan Holt
 
 Every app in this cluster that can sign people in with OIDC does so with
 Pocket ID (`id.holthome.net`, on Forge), and its route is labelled
-`native` (`docs/gateway-auth.md`). Stalwart's route is already `native`,
+`native` (`docs/platform/gateway-auth.md`). Stalwart's route is already `native`,
 but its accounts would otherwise live in Stalwart's internal directory,
 with their own passwords.
 
@@ -55,8 +55,14 @@ have workarounds that fit a household.
   resource is the public URL, granted to the client, because the WebUI
   sends that URL as the `resource` parameter
 - The directory uses issuer `https://id.holthome.net`, `claimUsername`
-  `preferred_username`, the mail domain as `usernameDomain`, and
-  `claimGroups` `groups`
+  `preferred_username` and the mail domain as `usernameDomain`. No
+  `claimGroups`: Stalwart turned every Pocket ID group (`family`,
+  `admins`, `media`, …) into a group account with a mailbox and an
+  address its members could send as, and nothing here uses them. Removed
+  2026-11-23. Roles are set on each account in Stalwart
+- Accounts live in the `usernameDomain` domain, because that is where
+  sign-ins look for them. Addresses in other mail domains are aliases on
+  those accounts (`docs/apps/mail.md`, More mail domains)
 - Accounts are created in advance in the WebUI, so each address receives
   mail before its owner first signs in. The same addresses go on the edge
   relay's recipient list (ADR 0014)

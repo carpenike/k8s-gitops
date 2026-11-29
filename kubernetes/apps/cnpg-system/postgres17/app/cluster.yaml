@@ -6,18 +6,31 @@
 # Two backups: volume snapshots (csi-ceph-block, stay on Ceph) and Barman
 # Cloud to R2 (ObjectStore postgres17-r2: continuous WAL plus a daily base
 # backup, 30 days). waitForArchive stays false so a snapshot never waits on
-# R2. docs/postgres17.md.
+# R2. docs/platform/postgres17.md.
 apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
 metadata:
   name: postgres17
 spec:
   instances: 2
+  # Wait 120 s after the primary is seen unhealthy before failing over
+  # (default 0). Both instances sit on the same Ceph pool, so a write stall
+  # (SLOW_OPS of 30-97 s on 17 Nov 2026) hangs the standby as much as the
+  # primary, and failing over gains nothing. Each failover still costs a
+  # pg_rewind and 10-15 min on one instance while the old primary rejoins.
+  # The price is up to 120 s more write downtime when a primary really dies.
+  # A primary that recovers inside the window clears the timer
+  # (status.currentPrimaryFailingSinceTimestamp).
+  failoverDelay: 120
   # renovate: datasource=docker depName=ghcr.io/cloudnative-pg/postgresql
   imageName: ghcr.io/cloudnative-pg/postgresql:17.9
+  # 60Gi from 20Gi (24 Nov 2026) before copying Microsoft 365 mail into
+  # Stalwart, whose metadata and full-text index live here (database
+  # stalwart). ceph-block expands in place (resizeInUseVolumes defaults to
+  # true); a volume cannot shrink.
   storage:
     storageClass: ceph-block
-    size: 20Gi
+    size: 60Gi
   resources:
     requests:
       cpu: 100m
@@ -64,7 +77,7 @@ spec:
         comment: OpenProject task board (openproject)
         passwordSecret:
           name: openproject-db
-      # Stores moved from Forge (docs/postgres17.md, "Forge stores"). Every
+      # Stores moved from Forge (docs/platform/postgres17.md, "Forge stores"). Every
       # client runs in the cluster and keeps CloudNativePG's default pg_hba.
       # Read access is granted by each owner (ALTER DEFAULT PRIVILEGES), not
       # by a cluster-wide role, so a reader sees its own store only.
@@ -128,12 +141,49 @@ spec:
         comment: homelab-mcp finances_context_* tools and Signal capture (owner of finances_context)
         passwordSecret:
           name: finances-context-db
+      # homelab-mcp's own state (carpenike/mcp #208, #209, #213): one
+      # database, one schema and one login per store, and no login can read
+      # another store's schema. homelab_mcp only owns the database.
+      - name: homelab_mcp
+        ensure: present
+        login: false
+        comment: owner of database homelab_mcp (no login; each store's schema has its own owner)
+      - name: homelab_mcp_oauth
+        ensure: present
+        login: true
+        comment: homelab-mcp OAuth state (owner of schema mcp_oauth in homelab_mcp)
+        passwordSecret:
+          name: homelab-mcp-oauth-db
+      - name: homelab_mcp_gate
+        ensure: present
+        login: true
+        comment: homelab-mcp consumed preview tokens (owner of schema mcp_gate in homelab_mcp)
+        passwordSecret:
+          name: homelab-mcp-gate-db
+      - name: homelab_mcp_tools
+        ensure: present
+        login: true
+        comment: homelab-mcp small tool stores (owner of schema mcp_tools in homelab_mcp)
+        passwordSecret:
+          name: homelab-mcp-tools-db
+      - name: meals
+        ensure: present
+        login: true
+        comment: homelab-mcp meals_* dinner planner and its nightly refresh (owner of meals)
+        passwordSecret:
+          name: meals-db
       - name: stalwart
         ensure: present
         login: true
         comment: Stalwart mail server (mail; data and search stores)
         passwordSecret:
           name: stalwart-db
+      - name: hass_recorder
+        ensure: present
+        login: true
+        comment: Home Assistant recorder (home-automation; owner of home_assistant)
+        passwordSecret:
+          name: home-assistant-recorder-db
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/postgresql.cnpg.io/database_v1.json
 apiVersion: postgresql.cnpg.io/v1
@@ -148,7 +198,7 @@ spec:
   databaseReclaimPolicy: retain
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/postgresql.cnpg.io/database_v1.json
-# Hindsight (namespace hermes-memory, docs/hermes-memory.md): one schema per
+# Hindsight (namespace hermes-memory, docs/apps/hermes-memory.md): one schema per
 # bot (user_<bot>), created by the server. The operator installs the
 # extensions as superuser, in public, where Hindsight looks for them
 # (hindsight_api/_pg_extensions.py at v1.2.0): vector for embeddings, pg_trgm
@@ -173,7 +223,7 @@ spec:
       ensure: present
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/postgresql.cnpg.io/database_v1.json
-# OpenProject (namespace openproject, docs/openproject.md). Its extensions go
+# OpenProject (namespace openproject, docs/apps/openproject.md). Its extensions go
 # in pg_catalog, not public: the image's SQL structure load clears
 # search_path and names operator classes such as gin_trgm_ops without a
 # schema, so with them in public the first schema load fails (learned on
@@ -252,7 +302,53 @@ spec:
   databaseReclaimPolicy: retain
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/postgresql.cnpg.io/database_v1.json
-# Stalwart (namespace mail, docs/mail.md, ADR 0013): accounts, mailboxes,
+# homelab-mcp's shared state, so more than one replica can serve it
+# (carpenike/mcp #208 OAuth, #209 preview tokens, #213 tool stores). Each
+# schema is owned by its store's login; the code sets search_path to it and
+# never creates a schema, so no login needs CREATE on the database.
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: homelab-mcp
+spec:
+  cluster:
+    name: postgres17
+  name: homelab_mcp
+  owner: homelab_mcp
+  databaseReclaimPolicy: retain
+  schemas:
+    - name: mcp_oauth
+      owner: homelab_mcp_oauth
+      ensure: present
+    - name: mcp_gate
+      owner: homelab_mcp_gate
+      ensure: present
+    - name: mcp_tools
+      owner: homelab_mcp_tools
+      ensure: present
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/postgresql.cnpg.io/database_v1.json
+# The dinner planner's household store (carpenike/mcp docs/MEALS.md): recipe
+# pool, plan, cook log, preferences, ingredient matches. Owner: meals. The
+# schema is declared here so the role never needs CREATE on the database;
+# homelab-mcp creates its tables in it on first connect.
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: meals
+spec:
+  cluster:
+    name: postgres17
+  name: meals
+  owner: meals
+  databaseReclaimPolicy: retain
+  schemas:
+    - name: meals
+      owner: meals
+      ensure: present
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/postgresql.cnpg.io/database_v1.json
+# Stalwart (namespace mail, docs/apps/mail.md, ADR 0013): accounts, mailboxes,
 # message metadata, configuration and the full-text index. Message bodies
 # are in the Ceph RGW bucket, not here. Stalwart creates its own tables.
 apiVersion: postgresql.cnpg.io/v1
@@ -265,3 +361,22 @@ spec:
   name: stalwart
   owner: stalwart
   databaseReclaimPolicy: retain
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/postgresql.cnpg.io/database_v1.json
+# Home Assistant's recorder (namespace home-automation, docs/apps/home-automation.md,
+# ADR 0018): states, events, long-term statistics and energy history,
+# restored from Forge's home_assistant database at cutover. Same database,
+# role and extension names as Forge.
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: home-assistant
+spec:
+  cluster:
+    name: postgres17
+  name: home_assistant
+  owner: hass_recorder
+  databaseReclaimPolicy: retain
+  extensions:
+    - name: pg_trgm
+      ensure: present

@@ -1,5 +1,5 @@
 ---
-# Hank's MCP servers from git (docs/hermes.md, "MCP servers from git"). The
+# Hank's MCP servers from git (docs/apps/hermes.md, "MCP servers from git"). The
 # config init container writes each entry into config.yaml on every start.
 # Each server also needs egress: public hosts go in mcp-egress.yaml.
 servers:
@@ -12,7 +12,7 @@ servers:
     tools:
       - resolve-library-id
       - query-docs
-  # The shared task board (docs/openproject.md, "Bot access"), as OpenProject
+  # The shared task board (docs/apps/openproject.md, "Bot access"), as OpenProject
   # user hank. In-cluster, so its egress is the component's agent-task-board
   # (TASK_BOARD_ENABLED), not mcp-egress.yaml. OPENPROJECT_API_TOKEN comes
   # from Secret hermes-hank-openproject, which the provisioning Job fills.
@@ -33,3 +33,28 @@ servers:
       - claim_next
       - complete_task
       - release_task
+  # homelab-mcp, view /mcp/agent/hank (input HOMELAB_MCP_ENABLED for the
+  # egress; docs/apps/hermes.md, "homelab-mcp"). Its own OAuth sign-in: run
+  # `hermes mcp login homelab` once in the agent pod. trust full because every
+  # write is bounded by the server, not by Hermes: the vault policy lets this
+  # view write only Personal/Tech/Incidents and append to the Tech Inbox, and
+  # signal_send refuses any target but ops (HOMELAB_MCP_SIGNAL_OPS_ONLY_VIEWS).
+  # Alert turns are unattended, so an untrusted server's writes would fail.
+  homelab:
+    url: https://mcp.${SECRET_DOMAIN}/mcp/agent/hank
+    auth: oauth
+    oauth:
+      scope: hank
+      redirect_port: 8765
+    trust: full
+    timeout: 60
+    tools:
+      - vault_domains
+      - vault_read
+      - vault_list
+      - vault_search
+      - vault_links
+      - vault_create
+      - vault_edit
+      - signal_send
+      - homelab_list_status

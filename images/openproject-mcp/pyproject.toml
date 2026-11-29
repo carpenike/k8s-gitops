@@ -6,16 +6,16 @@
 # backend to fetch unpinned); the image runs it from src/ on PYTHONPATH.
 [project]
 name = "openproject-mcp"
-version = "0.3.0"
+version = "0.6.2"
 description = "Streamable-HTTP MCP server for an OpenProject task queue; each request brings its own OpenProject API token"
 requires-python = "==3.13.*"
 license = { text = "MIT" }
 dependencies = [
   "mcp==2.3.0",
   "httpx==0.28.1",
-  "pydantic==2.14.3",
+  "pydantic==2.14.4",
   "starlette==1.10.0",
-  "uvicorn==0.54.0",
+  "uvicorn==0.55.0",
 ]
 
 [dependency-groups]
