@@ -78,6 +78,10 @@ spec:
           permissions:
             image: &mcpImage
               # Built by carpenike/mcp .github/workflows/image.yml from main
+              # 9178015, 0.90.0 (carpenike/mcp#223): homelab-finances-runtime
+              # heartbeat, the off-host dead-man the scheduler calls after each
+              # finance job. Digest from the image workflow run 46281718504
+              # push log.
               # 722b4fc, 0.89.0 (carpenike/mcp#218): bank pulls move to the
               # finances_bank_sync write tool (only "all" views offer it), refused
               # inside a scheduled report's window; finances_sync_status never
@@ -220,7 +224,7 @@ spec:
               # follows a floating tag and this pins the immutable sha- one,
               # so it is bumped by hand on every release.
               repository: ghcr.io/carpenike/homelab-mcp
-              tag: sha-722b4fc471e21ee7636f58a4edb23009c3391c52@sha256:65fe0ae28070b1289675b177965f2304727fb63c0b01d24a61716065ef591ec7
+              tag: sha-9178015a6a25cf1dbc50b8c8c60237065a66d144@sha256:7b42d21d7d4788331eca24cfbaf053b9f645a608ad1ff920b9eb67f5bbf194c0
             command:
               - /bin/sh
               - -c
@@ -1002,6 +1006,8 @@ spec:
               # Built by carpenike/mcp .github/workflows/image.yml from main
               # (722b4fc, 0.89.0, carpenike/mcp#218). Moves with the app image
               # above. Digest from the image workflow run 46278037514 push log.
+              # Stays on 722b4fc while the app is on 9178015: #223 changed no
+              # sidecar file.
               repository: ghcr.io/carpenike/homelab-mcp-actual-sidecar
               tag: sha-722b4fc471e21ee7636f58a4edb23009c3391c52@sha256:20a116676c5486e185e547174179437746c14562f2cbbf1b4497b59fc0c4309c
             env:
