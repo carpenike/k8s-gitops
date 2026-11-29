@@ -17,7 +17,9 @@ STATE=/tmp/obsidian-sync/state
 mkdir -p /tmp/obsidian-sync /tmp/obsidian-sync/npm
 phase() { echo "$1" > "$STATE"; echo "obsidian-sync: $1"; }
 
-want=$(sha256sum /opt/obsidian-sync/package-lock.json | cut -c1-16)
+# The key includes Node's module ABI: the lockfile pulls native addons
+# (better-sqlite3), so a Node major bump must reinstall, not reuse.
+want=$( (sha256sum /opt/obsidian-sync/package-lock.json; node -p process.versions.modules) | sha256sum | cut -c1-16)
 cur=/opt/ob/$want
 phase installing
 until [ -x "$cur/node_modules/.bin/ob" ]; do
