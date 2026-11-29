@@ -551,7 +551,7 @@ other alert here.
 | `FinanceHeartbeatPingFailing` | A finance job succeeded but could not ping its [off-host dead-man](#off-host-dead-man) |
 | `FinanceHeartbeatNotConfigured` | A finance job has had no dead-man URL for a day (info) |
 | `FinanceBankFeedOverdue` | The export finds a bank feed whose own figures are more than twice its learned update gap old, for 30 minutes |
-| `FinanceBankFeedAgeUnknown` | The export's feed-age counts are unreadable, or more than 36 hours old, for an hour |
+| `FinanceBankFeedAgeUnknown` | The export's feed-age counts have been unreadable or over a day old for 16 hours |
 
 ### Off-host dead-man
 

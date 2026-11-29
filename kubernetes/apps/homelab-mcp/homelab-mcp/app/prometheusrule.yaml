@@ -517,19 +517,22 @@ spec:
               SimpleFin Bridge. Do not force a bank pull to clear it.
         - alert: FinanceBankFeedAgeUnknown
           # The feed-age counts could not be read, or come from an export
-          # more than 36 hours old (the nightly export runs at 05:30).
+          # more than 26 hours old (the nightly export runs at 05:30, plus
+          # one after each bank pull). for: 16h because the counts read
+          # unavailable until the first export after an upgrade adds the
+          # columns, which can be up to about 14 hours away.
           expr: |
             finance_snapshot_bank_feeds_available{namespace="homelab-mcp"} == 0
               or (
                 finance_snapshot_bank_feeds_available{namespace="homelab-mcp"} == 1
-                and on (instance, job) (time() - finance_snapshot_bank_feeds_as_of_timestamp_seconds{namespace="homelab-mcp"}) > 129600
+                and on (instance, job) (time() - finance_snapshot_bank_feeds_as_of_timestamp_seconds{namespace="homelab-mcp"}) > 93600
               )
-          for: 1h
+          for: 16h
           labels: *feedAge
           annotations:
-            summary: Bank-feed age is unknown or more than 36 hours old
+            summary: Bank-feed age has been unknown or stale for 16 hours
             description: >-
               The snapshots job could not read the export's feed-age record,
-              or no export has recorded one for 36 hours. Check the
+              or no export has recorded one for over a day. Check the
               scheduler's snapshots job and the nightly export; a quiet feed
               is not evidence the banks are current.
