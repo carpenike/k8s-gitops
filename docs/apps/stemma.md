@@ -17,7 +17,7 @@ the stemma repository's `.github/workflows/image.yml` on the
 | Controller | Kind | What it does | Secret |
 | --- | --- | --- | --- |
 | `stemma` | Deployment, 1 replica | Init container `migrate` (`stemma migrate`), then the api. The owner host (review queue) on 8081 is the only port in the Service | `stemma-migrator` (init only); `stemma-api`: seven DSNs, owner token hash, cookie secret |
-| `worker` | Deployment, 1 replica | Waits for `kubectl exec`. Imports and Pass B run here | `stemma-worker`: seven DSNs and the Anthropic API key |
+| `worker` | Deployment, 1 replica | Waits for `kubectl exec`. Imports and Pass B run here | `stemma-worker`: seven DSNs; `litellm`: the LiteLLM virtual key as `ANTHROPIC_API_KEY` |
 
 Both mount Rook's `stemma-originals` Secret for the bucket.
 
@@ -37,9 +37,21 @@ Both mount Rook's `stemma-originals` Secret for the bucket.
 - The public host and the MCP port (8082) are not routed yet.
 - `ciliumnetworkpolicy.yaml`: default deny. The api takes 8081 from
   `envoy-internal` only and reaches DNS, postgres17 and the Ceph object
-  gateway. The worker takes nothing in and reaches the same, plus
-  `api.anthropic.com:443`. Only the worker reaches a model API, as the spec
-  requires.
+  gateway. The worker takes nothing in and reaches the same, plus LiteLLM
+  on 4000. Only the worker reaches a model API, as the spec requires, and
+  only through LiteLLM.
+
+## Model access
+
+Pass B goes through LiteLLM's Anthropic pass-through
+(`ANTHROPIC_BASE_URL=http://litellm.litellm.svc.cluster.local:4000/anthropic`),
+which forwards the request unchanged, betas and `fallbacks` included. Its key
+is a LiteLLM virtual key, alias `stemma`, team `stemma`, made by the key
+provisioner (Kustomization `stemma-litellm` in `ks.yaml`;
+[litellm.md](litellm.md#virtual-keys-for-cluster-apps)). The key allows
+`claude-opus-5-5` only, the model `src/passb/claude.ts` asks for, with a
+budget of USD 100 per 30 days. When Stemma changes model, change `MODELS`
+there too. Change the budget in `ks.yaml`, not in the LiteLLM UI.
 
 ## 1Password
 
@@ -50,7 +62,6 @@ Item `stemma` in vault `k8s-secrets`:
 | `migrator_password` … `auth_password` | One random password per database role ([postgres17.md](../platform/postgres17.md#stemma)) |
 | `owner_token_sha256` | SHA-256, in hex, of the temporary owner token. Keep the token itself in 1Password too, in a field the cluster does not read |
 | `cookie_secret` | A random string of at least 32 characters. Signs the owner cookie and the five-minute image URLs |
-| `anthropic_api_key` | Anthropic API key for Pass B note extraction |
 
 The image is private; `ghcr-pull` reads the existing `ghcr-pull` item.
 

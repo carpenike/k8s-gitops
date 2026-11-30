@@ -63,9 +63,9 @@ spec:
               protocol: TCP
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
-# The worker. No ingress. Out: DNS (through the DNS proxy, so the toFQDNs rule
-# sees the lookups), postgres17, the Ceph object gateway, and 443 to the
-# Anthropic API only (Pass B, owner-tier text; approved 30 Nov 2026).
+# The worker. No ingress. Out: DNS, postgres17, the Ceph object gateway, and
+# LiteLLM on 4000, which forwards Pass B to the Anthropic API (owner-tier
+# text; approved 30 Nov 2026). No direct internet.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -84,9 +84,6 @@ spec:
         - ports:
             - port: "53"
               protocol: ANY
-          rules:
-            dns:
-              - matchPattern: "*"
     - toEndpoints:
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: cnpg-system
@@ -104,9 +101,11 @@ spec:
         - ports:
             - port: "8080"
               protocol: TCP
-    - toFQDNs:
-        - matchName: api.anthropic.com
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: litellm
+            app.kubernetes.io/name: litellm
       toPorts:
         - ports:
-            - port: "443"
+            - port: "4000"
               protocol: TCP

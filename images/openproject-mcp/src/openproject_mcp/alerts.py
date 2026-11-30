@@ -8,16 +8,29 @@ plain-text rendering signed with Hermes' generic V2 scheme, using the same
 HERMES_WEBHOOK_SECRET and the same Service and port as the task-board relay
 (relay.py), at the path /webhooks/alerts.
 
-Alertmanager re-sends a group on every repeat_interval. The relay forwards a
-group only when:
+Every forward starts an LLM turn on the bot, so the relay forwards as little
+as keeps the bot's picture right. Per group (by `groupKey`), in memory:
 
-  - it has not seen the group (by `groupKey`) before;
-  - the group's status changed (firing -> resolved, resolved -> firing);
-  - the group is firing and has a firing fingerprint it has not forwarded.
+  - Firing: forwarded when the bot has not been told the group is firing (new
+    group, or its last forward was a resolve), or when it has a firing
+    fingerprint the bot has not seen. Anything else is a repeat:
+    200 `{"status": "duplicate"}`.
+  - Resolved: held, not forwarded (200 `{"status": "held"}`). Once the group
+    has stayed resolved for ALERTS_RESOLVE_QUIET_SECONDS it is forwarded, by a
+    sweep that runs every ALERTS_SWEEP_SECONDS and before each request. A
+    firing notice inside that window cancels the hold: the flap never reaches
+    the bot, which still has the incident open (200 `{"status": "flap"}`, or
+    forwarded when it brings a new fingerprint). A quiet window of 0 forwards
+    resolved notices at once.
+  - A storm cap: at most ALERTS_MAX_PER_HOUR firing forwards in any hour.
+    Past it a firing group is not forwarded (200 `{"status":
+    "rate_limited"}`) and its resolve is dropped too, since the bot never
+    heard of it; a later notice for the group is tried again. Alertmanager's
+    own receivers (OnCall, Pushover) still get every alert.
 
-Anything else is a repeat and gets 200 `{"status": "duplicate"}`. The state is
-in memory: resolved groups go after 24 hours, and at most 1000 groups are kept
-(least recently changed first). A restart forgets it, so the forwarded event's
+Resolved and rate-limited groups go after 24 hours, and at most 1000 groups
+are kept (least recently changed first). A restart forgets the state and any
+held resolve, so the forwarded event's
 `webhook-id` is derived from what was forwarded: the group key and the exact
 bytes of the event. Hermes drops a delivery id it has already seen with the
 same bytes, which catches a repeat across a restart. It refuses the same id
@@ -42,7 +55,7 @@ import json
 import logging
 import time
 import unicodedata
-from collections import OrderedDict
+from collections import OrderedDict, deque
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -69,6 +82,8 @@ URL_LIMIT = 512
 #: Dedup state bounds.
 MAX_GROUPS = 1000
 RESOLVED_TTL = 24 * 3600
+#: The window ALERTS_MAX_PER_HOUR counts over.
+RATE_WINDOW = 3600
 STATUSES = ("firing", "resolved")
 #: Shown first, in this order; any other label follows, sorted.
 LABEL_ORDER = ("namespace", "pod", "container", "job", "instance", "service", "node", "cluster")
@@ -300,11 +315,21 @@ def enabled(s: Settings) -> bool:
                 and _LOGIN.match(s.alerts_bot))
 
 
+#: What the relay last told the bot about a group.
+FIRING, RESOLVED, SUPPRESSED = "firing", "resolved", "suppressed"
+
+
 @dataclass
 class _Group:
+    #: FIRING or RESOLVED: the last status forwarded. SUPPRESSED: the storm cap
+    #: kept a firing notice from the bot, so it knows nothing of this group.
     status: str
+    #: Firing fingerprints forwarded since the group last resolved for the bot.
     fingerprints: frozenset[str]
     updated: float
+    #: A resolved notice held until the group has been quiet long enough.
+    pending: Notification | None = None
+    pending_since: float = 0.0
 
 
 class AlertRelay:
@@ -318,10 +343,13 @@ class AlertRelay:
         self.settings = settings
         self._clock = clock
         self._groups: OrderedDict[str, _Group] = OrderedDict()
+        #: When each firing forward went out, for the storm cap.
+        self._sent: deque[float] = deque()
         # One notification at a time: a concurrent repeat must see the first
         # one's outcome, not race it to the bot.
         self._lock = asyncio.Lock()
         self._client = httpx.AsyncClient(timeout=10.0, transport=transport)
+        self._sweeper: asyncio.Task[None] | None = None
 
     @property
     def enabled(self) -> bool:
@@ -333,30 +361,99 @@ class AlertRelay:
 
     def _prune(self, now: float) -> None:
         stale = [k for k, g in self._groups.items()
-                 if g.status == "resolved" and now - g.updated > RESOLVED_TTL]
+                 if g.status in (RESOLVED, SUPPRESSED) and g.pending is None
+                 and now - g.updated > RESOLVED_TTL]
         for key in stale:
             del self._groups[key]
         while len(self._groups) > MAX_GROUPS:
             self._groups.popitem(last=False)
 
+    def _put(self, key: str, group: _Group) -> None:
+        """Store `group` as the most recently changed, then prune."""
+        self._groups.pop(key, None)
+        self._groups[key] = group
+        self._prune(group.updated)
+
     def is_new(self, n: Notification) -> bool:
-        """Whether this notification is news for its group (see the module docstring)."""
+        """Whether this firing notification tells the bot something (module docstring)."""
         seen = self._groups.get(n.group_key)
-        if seen is None or seen.status != n.status:
+        if seen is None or seen.status != FIRING:
             return True
-        if n.status == "firing":
-            return not {a.fingerprint for a in n.firing} <= seen.fingerprints
-        return False
+        return not {a.fingerprint for a in n.firing} <= seen.fingerprints
 
     def record(self, n: Notification) -> None:
         """Mark this notification as forwarded."""
         now = self._clock()
-        seen = self._groups.pop(n.group_key, None)
+        seen = self._groups.get(n.group_key)
         fingerprints = frozenset(a.fingerprint for a in n.firing)
-        if seen is not None and seen.status == n.status == "firing":
+        if seen is not None and seen.status == n.status == FIRING:
             fingerprints |= seen.fingerprints
-        self._groups[n.group_key] = _Group(n.status, fingerprints, now)
-        self._prune(now)
+        self._put(n.group_key, _Group(n.status, fingerprints, now))
+
+    def _rate_limited(self, now: float) -> bool:
+        cap = self.settings.alerts_max_per_hour
+        while self._sent and now - self._sent[0] >= RATE_WINDOW:
+            self._sent.popleft()
+        return cap > 0 and len(self._sent) >= cap
+
+    async def _forward(self, n: Notification) -> int:
+        """Post `n` to the bot; the HTTP status, or -1 for no answer."""
+        ref = _ref(n)
+        payload = json.dumps(forward_payload(n, self.settings.alerts_bot),
+                             separators=(",", ":")).encode()
+        headers = hermes_headers(self.settings.hermes_webhook_secret, payload,
+                                 delivery_id(n, payload))
+        try:
+            resp = await self._client.post(self.url, content=payload, headers=headers)
+            code = resp.status_code
+        except httpx.HTTPError as exc:
+            log.warning("alerts: group %s %s -> %s failed: %s", ref, n.status,
+                        self.settings.alerts_bot, exc.__class__.__name__)
+            return -1
+        if 200 <= code < 300:
+            log.info("alerts: group %s %s (%d alerts) -> %s: HTTP %s", ref, n.status,
+                     len(n.forwarded()), self.settings.alerts_bot, code)
+        else:
+            log.warning("alerts: group %s %s -> %s: HTTP %s", ref, n.status,
+                        self.settings.alerts_bot, code)
+        return code
+
+    async def flush_due(self) -> int:
+        """Forward the held resolves whose quiet window has passed; how many went out.
+
+        One that the bot does not accept stays held and is tried on the next sweep.
+        """
+        async with self._lock:
+            return await self._flush_due()
+
+    async def _flush_due(self) -> int:
+        now = self._clock()
+        quiet = self.settings.alerts_resolve_quiet_seconds
+        due = [(k, g) for k, g in self._groups.items()
+               if g.pending is not None and now - g.pending_since >= quiet]
+        sent = 0
+        for key, group in due:
+            n = group.pending
+            assert n is not None
+            if 200 <= await self._forward(n) < 300:
+                self._put(key, _Group(RESOLVED, frozenset(), self._clock()))
+                sent += 1
+        return sent
+
+    async def _sweep_loop(self) -> None:
+        interval = self.settings.alerts_sweep_seconds
+        while True:
+            await asyncio.sleep(interval)
+            try:
+                await self.flush_due()
+            except Exception:  # noqa: BLE001 - keep sweeping; the next request retries too
+                log.exception("alerts: sweep failed")
+
+    def _ensure_sweeper(self) -> None:
+        """Start the background sweep once there is a running loop (the first request)."""
+        if (self._sweeper is None and self.settings.alerts_sweep_seconds > 0
+                and self.settings.alerts_resolve_quiet_seconds > 0):
+            self._sweeper = asyncio.get_running_loop().create_task(self._sweep_loop())
 
     async def _read(self, request: Request) -> bytes | None:
         """The body, or None once it passes MAX_BODY (it is not read further)."""
@@ -393,33 +490,77 @@ class AlertRelay:
         if n is None:
             return JSONResponse({"error": "not an Alertmanager v4 payload"}, status_code=400)
 
-        ref = hashlib.sha256(n.group_key.encode()).hexdigest()[:12]
+        self._ensure_sweeper()
         async with self._lock:
-            if not self.is_new(n):
-                log.info("alerts: group %s %s: duplicate, dropped", ref, n.status)
-                return JSONResponse({"status": "duplicate"})
-            payload = json.dumps(forward_payload(n, self.settings.alerts_bot),
-                                 separators=(",", ":")).encode()
-            headers = hermes_headers(self.settings.hermes_webhook_secret, payload,
-                                     delivery_id(n, payload))
-            try:
-                resp = await self._client.post(self.url, content=payload, headers=headers)
-                code = resp.status_code
-            except httpx.HTTPError as exc:
-                log.warning("alerts: group %s %s -> %s failed: %s", ref, n.status,
-                            self.settings.alerts_bot, exc.__class__.__name__)
-                code = -1
-            if not 200 <= code < 300:
-                if code != -1:
-                    log.warning("alerts: group %s %s -> %s: HTTP %s", ref, n.status,
-                                self.settings.alerts_bot, code)
-                # Not recorded: Alertmanager retries a failed notification.
-                return JSONResponse({"error": "bot did not accept the alert",
-                                     "bot_status": code}, status_code=502)
-            self.record(n)
-        log.info("alerts: group %s %s (%d alerts) -> %s: HTTP %s", ref, n.status,
-                 len(n.forwarded()), self.settings.alerts_bot, code)
+            await self._flush_due()
+            if n.status == RESOLVED:
+                return await self._resolved(n)
+            return await self._firing(n)
+
+    async def _resolved(self, n: Notification) -> Response:
+        ref, now = _ref(n), self._clock()
+        seen = self._groups.get(n.group_key)
+        if seen is not None and seen.status == SUPPRESSED:
+            # The bot never heard this group was firing; nothing to close.
+            del self._groups[n.group_key]
+            log.info("alerts: group %s resolved: never forwarded, dropped", ref)
+            return JSONResponse({"status": "duplicate"})
+        if seen is not None and seen.status == RESOLVED and seen.pending is None:
+            log.info("alerts: group %s resolved: duplicate, dropped", ref)
+            return JSONResponse({"status": "duplicate"})
+        if self.settings.alerts_resolve_quiet_seconds <= 0:
+            return await self._send(n)
+        # Unknown (a restart since it fired) or firing for the bot: hold it. A
+        # later resolved notice replaces the held one (newer `ends:`), keeping
+        # the time the group first went quiet.
+        group = seen or _Group(FIRING, frozenset(), now)
+        held_since = group.pending_since if group.pending is not None else now
+        self._put(n.group_key, _Group(group.status, group.fingerprints, now, n, held_since))
+        log.info("alerts: group %s resolved: held for %ss of quiet", ref,
+                 self.settings.alerts_resolve_quiet_seconds)
+        return JSONResponse({"status": "held"})
+
+    async def _firing(self, n: Notification) -> Response:
+        ref, now = _ref(n), self._clock()
+        seen = self._groups.get(n.group_key)
+        flap = seen is not None and seen.pending is not None
+        if flap:
+            assert seen is not None
+            # Fired again before the quiet window ended: the bot never hears of
+            # the resolve, and its incident stays open.
+            seen.pending = None
+            seen.updated = now
+            log.info("alerts: group %s firing again inside the quiet window: held resolve "
+                     "cancelled", ref)
+        if not self.is_new(n):
+            log.info("alerts: group %s firing: %s, dropped", ref,
+                     "flap" if flap else "duplicate")
+            return JSONResponse({"status": "flap" if flap else "duplicate"})
+        if self._rate_limited(now):
+            if seen is None or seen.status == SUPPRESSED:
+                self._put(n.group_key, _Group(SUPPRESSED, frozenset(), now))
+            log.warning("alerts: group %s firing: over ALERTS_MAX_PER_HOUR=%d, not forwarded",
+                        ref, self.settings.alerts_max_per_hour)
+            return JSONResponse({"status": "rate_limited"})
+        return await self._send(n)
+
+    async def _send(self, n: Notification) -> Response:
+        code = await self._forward(n)
+        if not 200 <= code < 300:
+            # Not recorded: Alertmanager retries a failed notification.
+            return JSONResponse({"error": "bot did not accept the alert",
+                                 "bot_status": code}, status_code=502)
+        if n.status == FIRING:
+            self._sent.append(self._clock())
+        self.record(n)
         return JSONResponse({"status": "forwarded"}, status_code=202)
 
     async def aclose(self) -> None:
+        if self._sweeper is not None:
+            self._sweeper.cancel()
         await self._client.aclose()
+
+
+def _ref(n: Notification) -> str:
+    """A short, stable reference to a group for the log (the key can be long)."""
+    return hashlib.sha256(n.group_key.encode()).hexdigest()[:12]

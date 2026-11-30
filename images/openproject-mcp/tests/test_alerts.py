@@ -9,6 +9,7 @@ Payloads follow Alertmanager's webhook_config v4 format (its configuration docs)
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import hmac
 import json
@@ -69,15 +70,17 @@ def alert_settings(**overrides: Any) -> Settings:
         "alertmanager_hook_token": HOOK_TOKEN,
         "hermes_webhook_secret": HERMES_SECRET,
         "allowed_hosts": ("testserver",),
+        # No background sweep in tests: held resolves go out before a request.
+        "alerts_sweep_seconds": 0,
         **overrides,
     }
     return make_settings(**values)
 
 
 def make_client(fake: FakeOpenProject, transport: httpx.AsyncBaseTransport,
-                **overrides: Any) -> TestClient:
+                clock: Any = None, **overrides: Any) -> TestClient:
     app, _ = build_app(alert_settings(**overrides), transport=fake.transport,
-                       relay_transport=transport)
+                       relay_transport=transport, clock=clock)
     return TestClient(app, base_url="http://testserver")
 
 
@@ -262,7 +265,14 @@ def test_a_new_fingerprint_is_forwarded_and_a_subset_is_not(
     ]
 
 
-def test_resolve_and_refire_are_forwarded(client: TestClient, hermes: FakeHermes) -> None:
+def test_resolve_and_refire_are_forwarded_without_a_quiet_window(
+    fake: FakeOpenProject, hermes: FakeHermes
+) -> None:
+    with make_client(fake, hermes.transport, alerts_resolve_quiet_seconds=0) as client:
+        resolve_and_refire(client, hermes)
+
+
+def resolve_and_refire(client: TestClient, hermes: FakeHermes) -> None:
     post(client, payload(alert("a1")))
     resolved = payload(alert("a1", status="resolved"), status="resolved")
     assert post(client, resolved).status_code == 202
@@ -343,7 +353,7 @@ def test_a_flap_that_keeps_its_start_time_is_not_refused(fake: FakeOpenProject) 
     # `ends:` line, and Hermes refused every retry of it.
     hank = AdmittingHermes()
     starts = "2026-11-17T08:07:20.898Z"
-    with make_client(fake, hank.transport) as c:
+    with make_client(fake, hank.transport, alerts_resolve_quiet_seconds=0) as c:
         for event in (
             payload(alert("a1", starts=starts)),
             payload(resolved_at("a1", starts=starts, ends="2026-11-17T12:43:20.898Z"),
@@ -416,6 +426,144 @@ def test_state_is_bounded_and_resolved_groups_expire() -> None:
     relay.record(firing)
     assert "r" not in relay._groups and "later" in relay._groups
     assert "g1499" in relay._groups  # firing groups are not aged out, only capped
+
+
+# --- quiet window, flaps and the storm cap ------------------------------------
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.now = 1_000_000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def subjects(hermes: FakeHermes) -> list[str]:
+    return [b["subject"] for b in hermes.bodies()]
+
+
+FIRE = "[FIRING] KubePodCrashLooping (warning) x1"
+RESOLVE = "[RESOLVED] KubePodCrashLooping (warning) x1"
+
+
+def test_a_resolve_is_held_until_the_group_stays_quiet(fake: FakeOpenProject,
+                                                      hermes: FakeHermes) -> None:
+    clock = Clock()
+    with make_client(fake, hermes.transport, clock=clock) as c:
+        assert post(c, payload(alert("a1"))).status_code == 202
+        resolved = payload(alert("a1", status="resolved"), status="resolved")
+        assert post(c, resolved).json() == {"status": "held"}
+        assert post(c, resolved).json() == {"status": "held"}  # Alertmanager's retry
+        clock.now += 7199
+        post(c, payload(alert("b1"), group="other"))
+        assert subjects(hermes) == [FIRE, FIRE]  # a1 and b1 fired; a1's resolve still held
+        clock.now += 1
+        # Any later request (or the background sweep) sends what is due.
+        post(c, payload(alert("b1"), group="other"))
+        assert subjects(hermes) == [FIRE, FIRE, RESOLVE]
+        assert post(c, resolved).json() == {"status": "duplicate"}
+        # Firing after a forwarded resolve is a new incident for the bot.
+        assert post(c, payload(alert("a1"))).status_code == 202
+    assert subjects(hermes) == [FIRE, FIRE, RESOLVE, FIRE]
+
+
+def test_a_flap_inside_the_quiet_window_never_reaches_the_bot(fake: FakeOpenProject,
+                                                             hermes: FakeHermes) -> None:
+    clock = Clock()
+    resolved = payload(alert("a1", status="resolved"), status="resolved")
+    with make_client(fake, hermes.transport, clock=clock) as c:
+        post(c, payload(alert("a1")))
+        for _ in range(5):  # resolve, re-fire 30 minutes later, five times over
+            assert post(c, resolved).json() == {"status": "held"}
+            clock.now += 1800
+            refire = payload(alert("a1", starts=f"2026-11-13T1{_}:00:00Z"))
+            assert post(c, refire).json() == {"status": "flap"}
+        # A new fingerprint during a flap is still news.
+        assert post(c, payload(alert("a1"), alert("a2"))).status_code == 202
+        post(c, payload(alert("a1", status="resolved"), alert("a2", status="resolved"),
+                        status="resolved"))
+        clock.now += 7200
+        post(c, payload(alert("z"), group="other"))
+    assert [s for s in subjects(hermes)] == [
+        FIRE, "[FIRING] KubePodCrashLooping (warning) x2",
+        "[RESOLVED] KubePodCrashLooping (warning) x2", FIRE,
+    ]
+
+
+def test_a_resolve_after_a_restart_is_held_and_sent(fake: FakeOpenProject,
+                                                    hermes: FakeHermes) -> None:
+    clock = Clock()
+    with make_client(fake, hermes.transport, clock=clock) as c:
+        resolved = payload(alert("a1", status="resolved"), status="resolved")
+        assert post(c, resolved).json() == {"status": "held"}
+        clock.now += 7200
+        post(c, payload(alert("z"), group="other"))
+    # The due resolve goes out first, then the request's own firing group.
+    assert subjects(hermes) == [RESOLVE, FIRE]
+
+
+def test_a_held_resolve_the_bot_refuses_is_tried_again(fake: FakeOpenProject) -> None:
+    clock = Clock()
+    hank = FakeHermes()
+    with make_client(fake, hank.transport, clock=clock) as c:
+        post(c, payload(alert("a1")))
+        post(c, payload(alert("a1", status="resolved"), status="resolved"))
+        clock.now += 7200
+        hank.status = 503
+        post(c, payload(alert("a1")))  # due resolve fails; this firing is then a flap
+        hank.status = 202
+    assert [json.loads(x.content)["status"] for x in hank.calls] == ["firing", "resolved"]
+
+
+def test_the_sweep_sends_due_resolves_without_a_request(hermes: FakeHermes) -> None:
+    clock = Clock()
+    relay = AlertRelay(alert_settings(), transport=hermes.transport, clock=clock)
+
+    async def run() -> int:
+        firing = parse(payload(alert("a1")))
+        resolved = parse(payload(alert("a1", status="resolved"), status="resolved"))
+        assert firing is not None and resolved is not None
+        await relay._firing(firing)
+        await relay._resolved(resolved)
+        assert await relay.flush_due() == 0
+        clock.now += 7200
+        sent = await relay.flush_due()
+        await relay.aclose()
+        return sent
+
+    assert asyncio.run(run()) == 1
+    assert subjects(hermes) == [FIRE, RESOLVE]
+
+
+def test_the_storm_cap_holds_back_firing_groups(fake: FakeOpenProject,
+                                               hermes: FakeHermes) -> None:
+    clock = Clock()
+    with make_client(fake, hermes.transport, clock=clock, alerts_max_per_hour=2) as c:
+        assert post(c, payload(alert("a"), group="g1")).status_code == 202
+        assert post(c, payload(alert("a"), group="g2")).status_code == 202
+        assert post(c, payload(alert("a"), group="g3")).json() == {"status": "rate_limited"}
+        # The bot never heard of g3, so its resolve is dropped, not held.
+        g3_resolved = payload(alert("a", status="resolved"), status="resolved", group="g3")
+        assert post(c, g3_resolved).json() == {"status": "duplicate"}
+        # Resolves are not capped: they close what the bot already has open.
+        g1_resolved = payload(alert("a", status="resolved"), status="resolved", group="g1")
+        assert post(c, g1_resolved).json() == {"status": "held"}
+        clock.now += 7200  # past the hour and g1's quiet window
+        assert post(c, payload(alert("a"), group="g4")).status_code == 202
+    assert [b["group_key"] for b in hermes.bodies()] == ["g1", "g2", "g1", "g4"]
+
+
+def test_settings_for_the_quiet_window_and_cap() -> None:
+    s = Settings.from_env({})
+    assert (s.alerts_resolve_quiet_seconds, s.alerts_max_per_hour,
+            s.alerts_sweep_seconds) == (7200, 10, 60)
+    s = Settings.from_env({"ALERTS_RESOLVE_QUIET_SECONDS": "0", "ALERTS_MAX_PER_HOUR": "0",
+                           "ALERTS_SWEEP_SECONDS": "30"})
+    assert (s.alerts_resolve_quiet_seconds, s.alerts_max_per_hour,
+            s.alerts_sweep_seconds) == (0, 0, 30)
+    with pytest.raises(ValueError):
+        Settings.from_env({"ALERTS_MAX_PER_HOUR": "-1"})
 
 
 # --- rendering -------------------------------------------------------------------

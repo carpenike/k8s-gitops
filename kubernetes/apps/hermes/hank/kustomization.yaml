@@ -29,8 +29,11 @@ configMapGenerator:
       - BOT_NAME=hank
       - MATRIX_USER=hank
       # Azure (monthly credits) first; Anthropic only when Azure fails.
+      # Haiku, not Sonnet: until 2026-11-18 Sonnet was 6% of Hank's calls and
+      # 46% of his spend ($23.84 of $50), nearly all on alert turns that hit an
+      # Azure 429 or a LiteLLM 503 and fell back.
       - LLM_MODEL=gpt-6.1-terra
-      - LLM_FALLBACK_MODEL=claude-sonnet
+      - LLM_FALLBACK_MODEL=claude-haiku
       # Azure gpt-image deployment through LiteLLM, as Chief's.
       - IMAGE_MODEL=gpt-image-2.5-flare
       # Hank may change its own Matrix display name and avatar when asked.

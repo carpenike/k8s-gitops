@@ -147,6 +147,13 @@ class Settings:
     alerts_bot: str = DEFAULT_ALERTS_BOT
     #: Empty means RELAY_HERMES_URL with the path swapped (`alerts_url`).
     alerts_hermes_url: str = ""
+    #: A resolved group is forwarded once it has stayed resolved this long; a
+    #: re-fire inside the window is a flap the bot never sees. 0: at once.
+    alerts_resolve_quiet_seconds: int = 7200
+    #: At most this many firing forwards (bot turns) per hour. 0: no cap.
+    alerts_max_per_hour: int = 10
+    #: How often held resolves are checked. 0: only when a notice arrives.
+    alerts_sweep_seconds: int = 60
 
     @property
     def alerts_url(self) -> str:
@@ -198,4 +205,8 @@ class Settings:
             alertmanager_hook_token=env.get("ALERTMANAGER_HOOK_TOKEN", "").strip(),
             alerts_bot=env.get("ALERTS_BOT", "").strip().lower() or DEFAULT_ALERTS_BOT,
             alerts_hermes_url=env.get("ALERTS_HERMES_URL", "").strip(),
+            alerts_resolve_quiet_seconds=_int(env, "ALERTS_RESOLVE_QUIET_SECONDS", 7200, 0,
+                                              86400),
+            alerts_max_per_hour=_int(env, "ALERTS_MAX_PER_HOUR", 10, 0, 1000),
+            alerts_sweep_seconds=_int(env, "ALERTS_SWEEP_SECONDS", 60, 0, 3600),
         )

@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+from collections.abc import Callable
 
 import httpx
 import uvicorn
@@ -89,11 +90,13 @@ def build_app(
     *,
     transport: httpx.AsyncBaseTransport | None = None,
     relay_transport: httpx.AsyncBaseTransport | None = None,
+    clock: Callable[[], float] | None = None,
 ) -> tuple[BearerGate, OpenProject]:
-    """The ASGI app and its OpenProject client. The transports are for tests."""
+    """The ASGI app and its OpenProject client. The transports and clock are for tests."""
     op = OpenProject(settings, transport=transport)
     relay = Relay(settings, transport=relay_transport)
-    alert_relay = AlertRelay(settings, transport=relay_transport)
+    alert_relay = (AlertRelay(settings, transport=relay_transport) if clock is None
+                   else AlertRelay(settings, transport=relay_transport, clock=clock))
     mcp = MCPServer(
         name="openproject",
         title="OpenProject task queue",
@@ -160,7 +163,9 @@ def main() -> None:
     log.info(
         "alertmanager relay at %s: %s",
         ALERTS_HOOK_PATH,
-        f"on, to {settings.alerts_bot}'s alerts route"
+        f"on, to {settings.alerts_bot}'s alerts route; resolves held "
+        f"{settings.alerts_resolve_quiet_seconds}s, at most "
+        f"{settings.alerts_max_per_hour or 'unlimited'} firing forwards an hour"
         if alerts_enabled(settings)
         else "off, 503 (needs ALERTMANAGER_HOOK_TOKEN, HERMES_WEBHOOK_SECRET and a valid "
         "ALERTS_BOT)",
