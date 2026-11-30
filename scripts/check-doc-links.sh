@@ -33,6 +33,8 @@ docs/RECON.md
 docs/services/openproject.md
 docs/deploying/kubernetes.md
 docs/mikrotik-site-slc.md
+docs/spec.md
+docs/deploy.md
 "
 # docs/rpi/README.md             microsoft/hve-core
 # docs/pocketid.md               network-config
@@ -46,6 +48,8 @@ docs/mikrotik-site-slc.md
 # docs/RECON.md                  carpenike/schoolhouse
 # docs/services/openproject.md   carpenike/nix-config
 # docs/deploying/kubernetes.md   Tuwunel upstream
+# docs/spec.md                   carpenike/stemma
+# docs/deploy.md                 carpenike/stemma
 
 # Every tracked file, and every directory that holds one.
 TRACKED="$(mktemp)"

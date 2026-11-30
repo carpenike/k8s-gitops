@@ -2,9 +2,10 @@
 
 The family history site ([carpenike/stemma](https://github.com/carpenike/stemma)).
 Every fact links to its evidence and grade. The data includes living
-people's names, so the whole namespace is treated as owner-tier. The spec is
-`docs/spec.md` in that repository, and its `docs/deploy.md` lists what the
-app expects from a deployment.
+people's names, so the whole namespace is treated as owner-tier. The
+[spec](https://github.com/carpenike/stemma/blob/main/docs/spec.md) and the
+[deploy notes](https://github.com/carpenike/stemma/blob/main/docs/deploy.md),
+which list what the app expects from a deployment, are in that repository.
 
 ## What runs
 
