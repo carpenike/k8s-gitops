@@ -7,9 +7,9 @@
 #           and routed. An init container runs the migrations first, as
 #           stemma_migrator; the app container never gets that DSN.
 #   worker  Deployment that waits. Ryan runs imports and Pass B in it with
-#           kubectl exec (docs/apps/stemma.md). It alone holds the Anthropic
-#           key and mounts the intake folder, and it alone may reach
-#           api.anthropic.com (ciliumnetworkpolicy.yaml).
+#           kubectl exec (docs/apps/stemma.md). It alone holds a model key
+#           (a LiteLLM virtual key, Secret litellm) and mounts the intake
+#           folder, and it alone may reach LiteLLM (ciliumnetworkpolicy.yaml).
 #
 # Both use every database role's DSN (stemma src/config.ts requires all
 # seven). Row-level security in the database enforces the tiers.
@@ -124,9 +124,17 @@ spec:
               S3_REGION: us-east-1
               S3_BUCKET_ORIGINALS: stemma-originals
               STEMMA_EXTRACT_PROVIDER: claude
+              # The Anthropic SDK reads ANTHROPIC_BASE_URL. LiteLLM's Anthropic
+              # pass-through forwards the request unchanged (betas, fallbacks)
+              # and bills it to the stemma virtual key.
+              ANTHROPIC_BASE_URL: http://litellm.litellm.svc.cluster.local:4000/anthropic
             envFrom:
               - secretRef:
                   name: stemma-worker
+              # ANTHROPIC_API_KEY: the LiteLLM virtual key, written by the
+              # key provisioner (Kustomization stemma-litellm).
+              - secretRef:
+                  name: litellm
               - secretRef:
                   name: stemma-originals
             securityContext: *containerSecurity
@@ -140,8 +148,8 @@ spec:
       automountServiceAccountToken: false
       imagePullSecrets:
         - name: ghcr-pull
-      # A name with a dot is looked up as written first, so Cilium files the
-      # answer under that name and the toFQDNs rule matches (as schoolhouse).
+      # A name with a dot is looked up as written first, which skips the
+      # search-domain lookups (as schoolhouse).
       dnsConfig:
         options:
           - name: ndots
