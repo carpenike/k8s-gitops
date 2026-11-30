@@ -1,0 +1,28 @@
+---
+# The dashboard's /devices for Forge's esphome-fleet-metrics collector
+# (hosts/forge/services/esphome.nix in carpenike/nix-config), which stays on
+# Forge with the rest of the monitoring. The dashboard has no login of its
+# own and can build and flash firmware, so only Forge's address may connect
+# (loadBalancerSourceRanges, enforced by Cilium, and the
+# CiliumNetworkPolicy next to this file). On Forge it listened on Forge's
+# own host network with 6052 closed in the firewall; this is the same trust.
+# Delete it if the collector moves into the cluster.
+apiVersion: v1
+kind: Service
+metadata:
+  name: esphome-forge
+  annotations:
+    lbipam.cilium.io/ips: "10.45.10.34"
+spec:
+  type: LoadBalancer
+  externalTrafficPolicy: Cluster
+  loadBalancerSourceRanges:
+    - 10.20.0.30/32
+  selector:
+    app.kubernetes.io/name: esphome
+    app.kubernetes.io/controller: esphome
+  ports:
+    - name: http
+      port: 6052
+      targetPort: 6052
+      protocol: TCP

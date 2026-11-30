@@ -50,6 +50,7 @@ Flux syncs `kubernetes/apps` from this GitHub repository. The branch in
 | Mail | Stalwart: data on `postgres17`, blobs in Ceph RGW bucket `stalwart-blobs`, LoadBalancer `10.45.10.25` for SMTP and IMAP, internal gateway for the WebUI, accounts from Pocket ID, inbound from the internet through a Stalwart edge relay on Vultr over the tailnet, Bulwark webmail (see [mail.md](apps/mail.md), ADR 0013, 0014, 0015, 0017) | v1.1.0, Bulwark 1.21.1 |
 | Home automation | EMQX (one node), zigbee2mqtt, Z-Wave JS UI (USB stick on one sled) and Home Assistant (`vlan30` `10.30.0.32`, recorder on `postgres17`, config from hass-config by git-sync); shipped at replicas 0, moving from Forge (see [home-automation.md](apps/home-automation.md), ADR 0018) | EMQX 6.3.3, zigbee2mqtt 2.14.2, Z-Wave JS UI 11.27.0, Home Assistant 2026.10.1 |
 | AI gateway | LiteLLM, database on `postgres17`, internal gateway, one replica. Serves `litellm.<domain>`; takes `llm.<domain>` from Forge at cutover (see [litellm.md](apps/litellm.md), ADR 0006) | 1.111.1 |
+| ESPHome | Dashboard and firmware builder (`vlan30` `10.30.0.34`, Forge-only LoadBalancer `10.45.10.34` for Forge's fleet collector, route limited to Pocket ID group `automation`); shipped at replicas 0, moving from Forge (see [esphome.md](apps/esphome.md), ADR 0020) | 2026.10.2 |
 | Agents | Hermes Agent, one `hermes-<bot>` namespace per bot: agent pod (runc) plus screen pod (`kata-qemu`), Matrix `@chief` (see [hermes.md](apps/hermes.md)) | v0.23.0 |
 | Website | `ryanholt.net` static site, nginx-unprivileged, external gateway (see [website.md](apps/website.md)) | 1.31.7 |
 | Camera relay | go2rtc in `home-automation` on `vlan30` `10.30.0.35`: Scrypted RTSP to WebRTC for Home Assistant's camera cards, config from an ExternalSecret, no volume; shipped at replicas 0, moving from Forge (see [go2rtc.md](apps/go2rtc.md), ADR 0021) | 1.9.14 |
@@ -94,6 +95,8 @@ outside the wireless DHCP pool `10.30.100.0/24`. The app is
 `kubernetes/apps/scrypted`. ADR 0008 and [scrypted.md](apps/scrypted.md).
 Home Assistant's address is `10.30.0.32/16` (ADR 0018). go2rtc's is
 `10.30.0.35/16`, its WebRTC candidate for the phones (ADR 0021).
+Home Assistant's address is `10.30.0.32/16` (ADR 0018). ESPHome's is
+`10.30.0.34/16` (ADR 0020).
 Cilium `cni.exclusive` is false
 and `devices` stays `ens1f0`. See [multus.md](platform/multus.md) and ADR 0007.
 
