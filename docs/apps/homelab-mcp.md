@@ -463,7 +463,10 @@ the one-shot import), and the report jobs do not pin the store even though
 the reader DSN is present (carpenike/mcp `finance_runtime/reader.py` also
 requires the backend to be `postgres`).
 
-Cutover:
+Cutover (done 2026-11-30: image 1d7c17b, k8s-gitops #6072; import of policy
+v1 `pg:finance_policy:v1:sha256:babc8099...`, 46 ticklers, 12 planned items,
+11 projects, zero problems; then the backend switch below). The steps are
+kept for a rebuild:
 1. Create field `policy_password` in 1Password item `homelab-finance`. Until
    it exists, `homelab-finance-policy-db`, `homelab-mcp` and the role are
    not ready ([postgres17.md](../platform/postgres17.md#1password)).
@@ -474,11 +477,12 @@ Cutover:
    ```sh
    kubectl -n homelab-mcp exec deploy/homelab-mcp -c app -- \
      homelab-finance-policy import --from-repo /var/lib/homelab-mcp/finances \
-       --config <path>
+       --actor ryan --reason "initial import" [--dry-run]
    ```
 
-   `--config` is the packaged `finances_config.json`; its path is the
-   default printed by `homelab-finance-policy import --help`. The import
+   Run it with `--dry-run` first and read the counts and `problems`.
+
+   `--config` defaults to the packaged `finances_config.json`. The import
    copies that file as it is in the pinned release. Any pending carpenike/mcp
    PR that still edits `finances_config.json` (at the time of writing #226,
    the revolving-card buffer keys) either merges and is pinned first, or its
@@ -488,7 +492,9 @@ Cutover:
 3. Then `homelab-finance-policy materialize` (same container), which writes
    `/var/lib/homelab-mcp/state/finance-policy/current.json`
    (`HOMELAB_MCP_FINANCE_POLICY_MATERIALIZE_PATH`). `homelab-finance-policy
-   status` prints the version and counts.
+   status` prints the version and counts. Before the import it fails with
+   `relation "policy_versions" does not exist`: it reads through the
+   read-only login, and only the owner login (the import) creates tables.
 4. A follow-up pull request sets `HOMELAB_MCP_FINANCE_POLICY_BACKEND:
    postgres` in the app container AND the scheduler (the scheduler's
    setting is what turns on report pinning), points `HOMELAB_MCP_FINANCES_CONFIG_PATH` (app and scheduler)
@@ -496,9 +502,11 @@ Cutover:
    `*/5 * * * * homelab-finance-policy materialize` to the scheduler's
    crontab.
 
-Rollback: set the backend back to `repo` and unset
-`HOMELAB_MCP_FINANCES_CONFIG_PATH`. The tables stay (the Database's
-`databaseReclaimPolicy` is `retain`).
+Rollback: set the backend back to `repo` in both containers, unset
+`HOMELAB_MCP_FINANCES_CONFIG_PATH` and drop the materialize crontab line. The
+tables stay (the Database's `databaseReclaimPolicy` is `retain`). Ticklers,
+planned items and policy versions written after the cutover are only in the
+store, so copy any you still need back to the finances repo files first.
 
 ## Shared state
 
