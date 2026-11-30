@@ -460,10 +460,11 @@ spec:
               HOMELAB_MCP_MONEY_PG_SCHEMA: household_finance
               # Finance policy store (docs/apps/homelab-mcp.md, "Finance policy
               # store"): versioned policy, ticklers, planned spend and project
-              # slugs in schema finance_policy (DSN in homelab-mcp-env). Inert:
-              # the backend stays "repo" until the one-time import has run, and
-              # FINANCES_CONFIG_PATH is not pointed at the materialized file
-              # yet. Approvers (Ryan, 2026-11-29, D2): Ryan confirms the floor
+              # slugs in schema finance_policy (DSN in homelab-mcp-env). Live
+              # since the one-time import of 2026-11-30 (policy v1,
+              # pg:finance_policy:v1:sha256:babc8099...): the tools read the
+              # materialized file through FINANCES_CONFIG_PATH, and ticklers and
+              # the planned queue are rows in the store. Approvers (Ryan, 2026-11-29, D2): Ryan confirms the floor
               # and alert thresholds ("protected"), Steward confirms bill
               # amounts ("standard"). The bots sign in as Ryan, so the view is
               # what tells them apart. Steward's view joins "standard" only in
@@ -473,7 +474,8 @@ spec:
               HOMELAB_MCP_FINANCE_POLICY_VIEWS: '["/mcp/full"]'
               HOMELAB_MCP_FINANCE_POLICY_APPROVERS: '{"protected": ["view:/mcp/full"], "standard": ["view:/mcp/full"]}'
               HOMELAB_MCP_FINANCE_POLICY_MATERIALIZE_PATH: /var/lib/homelab-mcp/state/finance-policy/current.json
-              HOMELAB_MCP_FINANCE_POLICY_BACKEND: repo
+              HOMELAB_MCP_FINANCE_POLICY_BACKEND: postgres
+              HOMELAB_MCP_FINANCES_CONFIG_PATH: /var/lib/homelab-mcp/state/finance-policy/current.json
               # Render the current policy into Personal/Finances/Policy
               # (generated).md, which vault-policy.yaml protects from agents.
               HOMELAB_MCP_FINANCE_POLICY_VAULT_NOTE: "true"
@@ -1274,12 +1276,13 @@ spec:
               HOMELAB_MCP_FINANCES_REPO_PATH: /var/lib/homelab-mcp/finances
               HOMELAB_MCP_MONEY_PG_SCHEMA: household_finance
               # Finance policy store: same schema and materialize path as the
-              # app container (reader DSN in homelab-mcp-jobs). No job uses
-              # them until the cutover adds the materialize line to the crontab,
-              # and reports pin the store only once the cutover also sets
-              # HOMELAB_MCP_FINANCE_POLICY_BACKEND: postgres here.
+              # app container (reader DSN in homelab-mcp-jobs). The postgres
+              # backend here is what makes the reports pin the store version;
+              # the jobs read the same materialized config as the app.
               HOMELAB_MCP_FINANCE_POLICY_SCHEMA: finance_policy
               HOMELAB_MCP_FINANCE_POLICY_MATERIALIZE_PATH: /var/lib/homelab-mcp/state/finance-policy/current.json
+              HOMELAB_MCP_FINANCE_POLICY_BACKEND: postgres
+              HOMELAB_MCP_FINANCES_CONFIG_PATH: /var/lib/homelab-mcp/state/finance-policy/current.json
               # Bank ingestion (carpenike/mcp nix/finances-ingest.nix, with
               # Forge's values): one pull a day, anchored to 19:30 UTC.
               HOMELAB_MCP_FINANCES_INGEST_ENABLED: "true"
@@ -1485,6 +1488,10 @@ spec:
             # attempts neither send nor ping.
             0,5,10 8 * * * homelab-finances-runtime due daily "$FINANCE_REPORTS_NOT_BEFORE" && homelab-finances-runtime project && homelab-finances-runtime report daily 8080 "$FINANCE_REPORTS_NOT_BEFORE" && timeout 30 homelab-finances-runtime heartbeat report-daily /run/finance-metrics/finance_heartbeat_report_daily.prom
             0,5,10 16 * * 5 homelab-finances-runtime due weekly "$FINANCE_REPORTS_NOT_BEFORE" && homelab-finances-runtime project && homelab-finances-runtime report weekly 8080 "$FINANCE_REPORTS_NOT_BEFORE" && timeout 30 homelab-finances-runtime heartbeat report-weekly /run/finance-metrics/finance_heartbeat_report_weekly.prom
+            # Rewrite the materialized policy file from the store (read-only
+            # login). The app rewrites it after every change; this repairs a
+            # missed or failed rewrite within five minutes.
+            */5 * * * * homelab-finance-policy materialize
             */2 * * * * homelab-finances-runtime collect 8080 "$FINANCE_REPORTS_NOT_BEFORE" /run/finance-metrics/finance_signal.prom
             # Snoozed email back to the inbox when due (email_snooze). Prints
             # counts only; does nothing until the email secret exists.
