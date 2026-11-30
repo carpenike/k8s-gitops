@@ -9,6 +9,8 @@ go2rtc, the camera relay behind the dashboards' WebRTC cards, runs in
 the same namespace and has its own page: [go2rtc.md](go2rtc.md).
 The ESPHome dashboard shares the namespace and has its own guide and
 cutover: [esphome.md](esphome.md).
+Music Assistant also runs here, on VLAN 30 for the Sonos players:
+[music-assistant.md](music-assistant.md).
 
 | App | Image | Volume | Route (`envoy-internal`) | Login |
 | --- | --- | --- | --- | --- |

@@ -96,6 +96,6 @@ Records use the [MADR](https://adr.github.io/madr/) headings.
 | [0015](adr/0015-mail-pocket-id.md) | Stalwart accounts from Pocket ID | proposed |
 | [0016](adr/0016-obsidian-headless-sync.md) | Obsidian vault for the agents, via Obsidian's headless Sync client | proposed |
 | [0018](adr/0018-home-automation.md) | Home automation on the Talos cluster | proposed |
-| [0021](adr/0021-go2rtc.md) | go2rtc on the Talos cluster, on VLAN 30 | proposed |
-| [0020](adr/0020-esphome.md) | ESPHome dashboard on the Talos cluster | proposed |
 | [0019](adr/0019-music-assistant.md) | Music Assistant on the Talos cluster | proposed |
+| [0020](adr/0020-esphome.md) | ESPHome dashboard on the Talos cluster | proposed |
+| [0021](adr/0021-go2rtc.md) | go2rtc on the Talos cluster, on VLAN 30 | proposed |

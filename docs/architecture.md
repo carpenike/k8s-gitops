@@ -94,12 +94,9 @@ VLAN themselves. The phones are on VLAN 30. Cameras are on VLAN 50
 is `10.30.0.1`. Scrypted's address is `10.30.0.31/16`, which has to stay
 outside the wireless DHCP pool `10.30.100.0/24`. The app is
 `kubernetes/apps/scrypted`. ADR 0008 and [scrypted.md](apps/scrypted.md).
-Home Assistant's address is `10.30.0.32/16` (ADR 0018). go2rtc's is
-`10.30.0.35/16`, its WebRTC candidate for the phones (ADR 0021).
-Home Assistant's address is `10.30.0.32/16` (ADR 0018). ESPHome's is
-`10.30.0.34/16` (ADR 0020).
-Home Assistant's address is `10.30.0.32/16` (ADR 0018).
-Music Assistant's address is `10.30.0.33/16` (ADR 0019).
+Home Assistant's address is `10.30.0.32/16` (ADR 0018). Music Assistant's
+is `10.30.0.33/16` (ADR 0019), ESPHome's `10.30.0.34/16` (ADR 0020), and
+go2rtc's `10.30.0.35/16`, its WebRTC candidate for the phones (ADR 0021).
 Cilium `cni.exclusive` is false
 and `devices` stays `ens1f0`. See [multus.md](platform/multus.md) and ADR 0007.
 
@@ -245,11 +242,10 @@ the November 2026 sled-1 frame errors.
 
 Plex, transcode, and Pocket ID stay on Forge. Home automation (Home
 Assistant, zigbee2mqtt, Z-Wave JS UI with its USB stick, and EMQX) is
-moving here, ADR 0018 and [home-automation.md](apps/home-automation.md),
-and go2rtc with it, ADR 0021 and [go2rtc.md](apps/go2rtc.md).
 moving here, ADR 0018 and [home-automation.md](apps/home-automation.md).
-Music Assistant is moving here too, ADR 0019 and
-[music-assistant.md](apps/music-assistant.md).
+Music Assistant, the ESPHome dashboard and go2rtc are moving with it, ADRs
+0019, 0020 and 0021 ([music-assistant.md](apps/music-assistant.md),
+[esphome.md](apps/esphome.md), [go2rtc.md](apps/go2rtc.md)).
 Scrypted runs here and reaches the cameras on VLAN 50 from its
 VLAN 30 address. ADR 0008. The NAS boxes serve files and backups. They
 are not Kubernetes nodes. Garage on the backup NAS is a NixOS change,
