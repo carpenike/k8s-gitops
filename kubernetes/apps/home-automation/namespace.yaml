@@ -1,8 +1,8 @@
 ---
-# Privileged, like scrypted: Home Assistant's init container needs NET_ADMIN
-# to put the VLAN 30 connected route back after sbr, and Z-Wave JS UI opens
-# the USB stick through a hostPath device, which needs a privileged
-# container. Every other container drops all capabilities. ADR 0018.
+# Privileged, like scrypted: the Home Assistant and go2rtc init containers
+# need NET_ADMIN to put the VLAN 30 connected route back after sbr, and
+# Z-Wave JS UI opens the USB stick through a hostPath device, which needs a
+# privileged container. Every other container drops all capabilities. ADR 0018.
 apiVersion: v1
 kind: Namespace
 metadata:

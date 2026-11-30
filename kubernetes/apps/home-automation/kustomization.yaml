@@ -1,8 +1,9 @@
 ---
 # yaml-language-server: $schema=https://json.schemastore.org/kustomization
 # Home automation moved from Forge (ADR 0018, docs/apps/home-automation.md):
-# the MQTT broker, the Zigbee and Z-Wave bridges, and Home Assistant. Every
-# controller ships at replicas 0; each cutover sets one to 1 in its own PR.
+# the MQTT broker, the Zigbee and Z-Wave bridges, Home Assistant, and go2rtc
+# (ADR 0021, docs/apps/go2rtc.md). Every controller ships at replicas 0;
+# each cutover sets one to 1 in its own PR.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: home-automation
@@ -15,3 +16,4 @@ resources:
   - ./zigbee2mqtt/ks.yaml
   - ./zwave-js-ui/ks.yaml
   - ./home-assistant/ks.yaml
+  - ./go2rtc/ks.yaml

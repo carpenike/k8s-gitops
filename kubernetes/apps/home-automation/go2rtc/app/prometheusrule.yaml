@@ -1,0 +1,32 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/monitoring.coreos.com/prometheusrule_v1.json
+# go2rtc has no /metrics. kube-state-metrics: the Deployment is meant to run
+# and no pod is ready. Forge's equivalent was go2rtc-service-down on the
+# systemd unit. Silent at replicas 0.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: go2rtc
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: go2rtc
+      rules:
+        - alert: Go2rtcDown
+          expr: |
+            kube_deployment_status_replicas_available{namespace="home-automation",deployment="go2rtc"} == 0
+            unless on()
+            (
+              kube_deployment_spec_replicas{namespace="home-automation",deployment="go2rtc"} == 0
+            )
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: go2rtc has no ready pod
+            description: >-
+              The go2rtc Deployment is supposed to run and has had no ready
+              pod for 10 minutes. Camera cards in Home Assistant show no
+              video until it is back. If the pod is stuck in Init, check
+              that 10.30.0.35 is free and net1 came up (docs/apps/go2rtc.md).
