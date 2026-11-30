@@ -36,14 +36,15 @@ spec:
           app:
             image: &image
               # Built by carpenike/lading .github/workflows/image.yml from main
-              # (29b7f04, carpenike/lading #11, 0.6.0: Safeway in-store
-              # receipts, migration 0007). Every container here uses this image.
+              # (f2aa12d, carpenike/lading #12, 0.7.0: Walmart in-store
+              # receipts, migration 0008; includes #11, Safeway, 0.6.0).
+              # Every container here uses this image.
               #
               # Renovate does NOT bump this: its self-built-images group
               # follows a floating tag, and this pins the immutable sha- one,
               # so it is bumped by hand on every lading release.
               repository: ghcr.io/carpenike/lading
-              tag: sha-29b7f04606d2fc9762fabd349e56983ee2d82c11@sha256:dfd96810824a1543b8a7640f71e2ddfe4bef90a4b0fa3cd0bbd3965d9265e676
+              tag: sha-f2aa12d980d488f45f80acdddeb636572c6c1945@sha256:df23cee6cc323b36a53708f8993e10ebca1a37c15f0f8bd7471b05bc241e7a44
             # The image's default command is the health server.
             env:
               # Forge's services.lading.settings (LADING_<NAME>). The module
@@ -67,6 +68,9 @@ spec:
               LADING_SAMSCLUB_ACCOUNTS: '["ryan"]'
               # One shared household account, under the ryan label.
               LADING_SAFEWAY_ACCOUNTS: '["ryan"]'
+              # Each person's own walmart.com account (in-store trips are
+              # filed under whoever's saved card paid).
+              LADING_WALMART_ACCOUNTS: '["ryan","steffi"]'
             envFrom:
               - secretRef:
                   name: lading-health
@@ -194,6 +198,16 @@ spec:
                   install -m 0600 /seed/safeway_session "$live"
                   echo "seeded Safeway session for ryan (first run only)"
                 fi
+                # Walmart (lading 0.7.0): a cookie jar like Safeway's, one per
+                # person, same first-run-only rule. Skipped, not failed, when
+                # the Secret has no walmart_session yet, so a missing Walmart
+                # seed cannot stop this account's Amazon and Costco sync; the
+                # Walmart run then fails on its own and /healthz says so.
+                live=/var/lib/lading/walmart-session.json
+                if [ ! -e "$live" ] && [ -s /seed/walmart_session ]; then
+                  install -m 0600 /seed/walmart_session "$live"
+                  echo "seeded Walmart session for ryan (first run only)"
+                fi
             securityContext: *containerSecurity
             resources: *initResources
         containers:
@@ -232,6 +246,7 @@ spec:
               LADING_COSTCO_ENABLED: "true"
               LADING_SAMSCLUB_ENABLED: "true"
               LADING_SAFEWAY_ENABLED: "true"
+              LADING_WALMART_ENABLED: "true"
               # The volume root is Forge's /var/lib/lading/ryan. The library
               # writes its cookie jar, config and scratch dir under here, and
               # HOME points here too (as in the image).
@@ -266,7 +281,8 @@ spec:
         pod: *syncPod
         initContainers:
           permissions: *permissions
-          # Steffi has Costco with a seed file; Sam's Club is not enabled.
+          # Steffi has Costco and Walmart with seed files; Sam's Club is not
+          # enabled.
           seed:
             image: *image
             command:
@@ -278,6 +294,16 @@ spec:
                 if [ ! -e "$live" ]; then
                   install -m 0600 /seed/costco_tokens "$live"
                   echo "seeded Costco token for steffi (first run only)"
+                fi
+                # Walmart (lading 0.7.0): a cookie jar like Safeway's, one per
+                # person, same first-run-only rule. Skipped, not failed, when
+                # the Secret has no walmart_session yet, so a missing Walmart
+                # seed cannot stop this account's Amazon and Costco sync; the
+                # Walmart run then fails on its own and /healthz says so.
+                live=/var/lib/lading/walmart-session.json
+                if [ ! -e "$live" ] && [ -s /seed/walmart_session ]; then
+                  install -m 0600 /seed/walmart_session "$live"
+                  echo "seeded Walmart session for steffi (first run only)"
                 fi
             securityContext: *containerSecurity
             resources: *initResources
@@ -293,6 +319,7 @@ spec:
               LADING_COSTCO_WINDOW_DAYS: "90"
               LADING_ACCOUNT: steffi
               LADING_COSTCO_ENABLED: "true"
+              LADING_WALMART_ENABLED: "true"
               LADING_STATE_DIR: /var/lib/lading
               HOME: /var/lib/lading
             envFrom:
@@ -303,9 +330,9 @@ spec:
       # Evening receipts-only runs (Ryan, 2026-11-27): Costco and Sam's Club
       # again at about 18:00, so a warehouse trip or a same-day delivery is in
       # lading (and grocy_preview_receipt_import) that evening instead of
-      # the next morning. Safeway joined 2026-11-30 (lading 0.6.0); two
-      # requests a day also keep its session in use. `lading-sync --source
-      # costco|samsclub|safeway` uses only the store's own token or session
+      # the next morning. Safeway and Walmart joined 2026-11-30 (lading 0.6.0
+      # and 0.7.0); two requests a day also keep their sessions in use.
+      # `lading-sync --source costco|samsclub|safeway|walmart` uses only the store's own token or session
       # and performs NO amazon.com login, so
       # these pods get no Amazon credential at all: Secret lading-receipts
       # holds the owner DSN only, and their network policies leave
@@ -358,7 +385,8 @@ spec:
               LADING_COSTCO_ENABLED: "true"
               LADING_SAMSCLUB_ENABLED: "true"
               LADING_SAFEWAY_ENABLED: "true"
-              RECEIPT_SOURCES: costco samsclub safeway
+              LADING_WALMART_ENABLED: "true"
+              RECEIPT_SOURCES: costco samsclub safeway walmart
               LADING_STATE_DIR: /var/lib/lading
               HOME: /var/lib/lading
             envFrom:
@@ -368,8 +396,9 @@ spec:
             resources: *syncResources
       receipts-steffi:
         type: cronjob
-        # As receipts-ryan, Costco only (Sam's Club is ryan's alone), 30
-        # minutes later so the two accounts are not fetched together.
+        # As receipts-ryan, Costco and Walmart only (Sam's Club and Safeway
+        # are ryan's alone), 30 minutes later so the two accounts are not
+        # fetched together.
         cronjob:
           suspend: false
           schedule: "30 18 * * *"
@@ -392,7 +421,8 @@ spec:
               LADING_COSTCO_WINDOW_DAYS: "90"
               LADING_ACCOUNT: steffi
               LADING_COSTCO_ENABLED: "true"
-              RECEIPT_SOURCES: costco
+              LADING_WALMART_ENABLED: "true"
+              RECEIPT_SOURCES: costco walmart
               LADING_STATE_DIR: /var/lib/lading
               HOME: /var/lib/lading
             envFrom:

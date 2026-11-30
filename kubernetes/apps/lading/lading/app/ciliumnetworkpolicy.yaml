@@ -75,6 +75,9 @@ spec:
 #                        (sync/safeway.py). The only Safeway host the code
 #                        calls; no Okta host, since the session is not
 #                        refreshed directly.
+#   www.walmart.com      Walmart orchestra GraphQL, /orchestra/cph and
+#                        /orchestra/orders (sync/walmart.py, lading 0.7.0).
+#                        The only Walmart host the code calls.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -111,14 +114,15 @@ spec:
         - matchName: titan.samsclub.com
         - matchName: www.samsclub.com
         - matchName: www.safeway.com
+        - matchName: www.walmart.com
       toPorts:
         - ports:
             - port: "443"
               protocol: TCP
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
-# Steffi's sync. As ryan's, without the Sam's Club hosts: Forge enables Sam's
-# Club for ryan only.
+# Steffi's sync. As ryan's, without the Sam's Club and Safeway hosts: those
+# are ryan's alone. Walmart is per person, so she has www.walmart.com.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -152,6 +156,7 @@ spec:
         - matchName: www.amazon.com
         - matchName: signin.costco.com
         - matchName: ecom-api.costco.com
+        - matchName: www.walmart.com
       toPorts:
         - ports:
             - port: "443"
@@ -195,13 +200,14 @@ spec:
         - matchName: titan.samsclub.com
         - matchName: www.samsclub.com
         - matchName: www.safeway.com
+        - matchName: www.walmart.com
       toPorts:
         - ports:
             - port: "443"
               protocol: TCP
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
-# Steffi's evening receipts-only run: Costco only, no www.amazon.com.
+# Steffi's evening receipts-only run: Costco and Walmart, no www.amazon.com.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -234,6 +240,7 @@ spec:
     - toFQDNs:
         - matchName: signin.costco.com
         - matchName: ecom-api.costco.com
+        - matchName: www.walmart.com
       toPorts:
         - ports:
             - port: "443"
