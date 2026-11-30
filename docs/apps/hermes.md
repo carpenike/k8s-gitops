@@ -1385,12 +1385,16 @@ screen pod.
 to openproject-mcp's `/hooks/alertmanager` (bearer token; README
 "Alertmanager relay"), which drops repeats per alert group and forwards a
 rendered group, signed like a board wake-up, to the bot's board listener.
+Every forward is a model turn, so the relay holds a resolve until the group
+has stayed quiet for two hours (a flap inside that window never reaches the
+bot) and passes on at most ten firing groups an hour; OnCall and Pushover
+still get every alert.
 The route needs the board route's Secret, Service and room, so it is
 written only when `task-board` is. An alert turn has the Matrix toolsets
 and is delivered to Ryan's DM with the bot, unattended (commands that
 need approval are refused; `kubectl` and `flux` don't).
 
-The skill (2.1.0): first a gate (a resolved group closes its note; a group
+The skill (2.2.0): first a gate (a resolved group closes its note; a group
 with a note continues it; a storm, more than three groups in about ten
 minutes, gets notes, restarts only, and one Signal summary). Then one incident
 note per incident, not per alert group, in `Personal/Tech/Incidents/`: a group

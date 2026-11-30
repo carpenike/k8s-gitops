@@ -85,6 +85,9 @@ None of these is a secret except the relays' keys, token and targets.
 | `ALERTMANAGER_HOOK_TOKEN` | *(none)* | **Secret.** The bearer token Alertmanager sends. Alertmanager relay only; unset turns it off (503) |
 | `ALERTS_BOT` | `hank` | The one bot that gets alerts |
 | `ALERTS_HERMES_URL` | *(`RELAY_HERMES_URL` with the path `/webhooks/alerts`)* | Where alerts go; `{bot}` is `ALERTS_BOT` |
+| `ALERTS_RESOLVE_QUIET_SECONDS` | `7200` | A resolved group is forwarded once it has stayed resolved this long; a re-fire inside the window is a flap the bot never sees. `0` forwards resolves at once (0 to 86400) |
+| `ALERTS_MAX_PER_HOUR` | `10` | At most this many firing forwards (bot turns) in any hour; `0` is no cap (0 to 1000) |
+| `ALERTS_SWEEP_SECONDS` | `60` | How often held resolves are checked; `0` checks only when a notice arrives (0 to 3600) |
 
 Status, priority and type names are resolved case-insensitively through the
 API and cached. A numeric value is used as an id.
@@ -211,12 +214,33 @@ sits between them (`alerts.py`) and sends every alert to one bot,
 2. The body is at most 256 KB (413). Anything that is not JSON, or not an
    Alertmanager webhook v4 payload (`version: "4"`, a `groupKey`, `status`
    `firing` or `resolved`, a non-empty `alerts` list with labels), gets 400.
-3. It deduplicates per `groupKey`, in memory. A group is forwarded when it is
-   new, when its status changed (firing to resolved or back), or when it is
-   firing with a fingerprint not forwarded before. Anything else is a
-   `repeat_interval` re-send: 200 `{"status":"duplicate"}`, nothing sent.
-   Resolved groups are forgotten after 24 hours, and at most 1000 groups are
-   kept (least recently forwarded first).
+3. Every forward is an LLM turn on the bot, so it forwards as little as keeps
+   the bot's picture right (0.7.0). Per `groupKey`, in memory:
+   - **Firing** is forwarded when the bot has not been told the group is
+     firing (a new group, or its last forward was a resolve), or when it has a
+     fingerprint not forwarded before. Anything else is a `repeat_interval`
+     re-send: 200 `{"status":"duplicate"}`, nothing sent.
+   - **Resolved** is held (200 `{"status":"held"}`) and forwarded once the
+     group has stayed resolved for `ALERTS_RESOLVE_QUIET_SECONDS` (two hours),
+     by a sweep every `ALERTS_SWEEP_SECONDS` and before each request. A firing
+     notice inside that window cancels the hold, so a flap never reaches the
+     bot (200 `{"status":"flap"}`, or forwarded if it brings a new
+     fingerprint). A held resolve the bot refuses stays held and is retried.
+   - **Storm cap:** at most `ALERTS_MAX_PER_HOUR` firing forwards in any hour.
+     Past it a firing group gets 200 `{"status":"rate_limited"}`, and its
+     resolve is dropped since the bot never heard of it; a later notice for
+     the group is tried again. Resolves are not capped. Alertmanager's other
+     receivers (OnCall, Pushover) still get everything.
+
+   Resolved and rate-limited groups are forgotten after 24 hours, and at most
+   1000 groups are kept (least recently changed first). A restart forgets the
+   state and any held resolve.
+
+   Why (Nov 2026): every fire and every resolve woke Hank for a full
+   incident-response turn, and flapping alerts (FinanceSignalReport*,
+   ContainerHighMemory, CephPGsUnclean, NodeNetworkReceiveErrs) cycled 28 to
+   50 times each. 782 alert turns were about 95% of his LiteLLM spend and
+   blew his $25 budget in under two weeks.
 4. It posts `ALERTS_HERMES_URL`, by default
    `http://agent-board-hooks.hermes-<bot>.svc.cluster.local:8644/webhooks/alerts`
    (the board relay's Service and port), signed like the board relay: Hermes
