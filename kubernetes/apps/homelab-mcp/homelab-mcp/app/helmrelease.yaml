@@ -78,6 +78,12 @@ spec:
           permissions:
             image: &mcpImage
               # Built by carpenike/mcp .github/workflows/image.yml from main
+              # 05d9f6c, 0.96.0: carpenike/mcp#230, read-only walmart_* tools
+              # over lading's Walmart tables; also carries a95e73e 0.95.0
+              # (#229), read-only safeway_* tools. Both are inert here: their
+              # categories are not in HOMELAB_MCP_TOOL_CATEGORIES, and lading
+              # has not shipped migrations 0007/0008 to this cluster yet.
+              # Digest from the image workflow run 46341151288 push log.
               # 1d7c17b, 0.94.0: carpenike/mcp#224, the finance policy store
               # (finance_policy/, the homelab-finance-policy CLI and the policy
               # tools), inert here: HOMELAB_MCP_FINANCE_POLICY_BACKEND stays
@@ -247,7 +253,7 @@ spec:
               # follows a floating tag and this pins the immutable sha- one,
               # so it is bumped by hand on every release.
               repository: ghcr.io/carpenike/homelab-mcp
-              tag: sha-1d7c17b3240aee3eba2deab33dd74e8c66c95bb5@sha256:ba53333697a50b1d9c4cf87b73a119e8ba6c54906dc99c2c216c587869d7e2b1
+              tag: sha-05d9f6ce77e25a5a6e241134b0ee7d939ae61a0f@sha256:61c53bc0cceec9a42b6e728a59b0b68d2b4dc31d1d8686b4af9f7c8e29de7d94
             command:
               - /bin/sh
               - -c
@@ -1050,7 +1056,7 @@ spec:
               # Built by carpenike/mcp .github/workflows/image.yml from main
               # (722b4fc, 0.89.0, carpenike/mcp#218). Moves with the app image
               # above. Digest from the image workflow run 46278037514 push log.
-              # Stays on 722b4fc while the app is on 1d7c17b: #220-#228 changed no
+              # Stays on 722b4fc while the app is on 05d9f6c: #220-#230 changed no
               # sidecar file.
               repository: ghcr.io/carpenike/homelab-mcp-actual-sidecar
               tag: sha-722b4fc471e21ee7636f58a4edb23009c3391c52@sha256:20a116676c5486e185e547174179437746c14562f2cbbf1b4497b59fc0c4309c
