@@ -66,13 +66,36 @@ plus files published on that host. This deployment does not mount it.
 Cutover of `llm.holthome.net` waits on that. The procedure is in
 [litellm.md](../apps/litellm.md).
 
+### The `llm` name moves here
+
+Amended 2026-11-30. Atrium was retired on 2026-11-08, so no admission
+hook holds the proxy on Forge. The cutover moves the name
+`llm.holthome.net` to this proxy rather than moving each client to
+`litellm.holthome.net`. The HTTPRoute carries both names. Forge's static
+router record for `llm` is deleted at cutover, and `mikrotik-dns` then
+publishes the name for `envoy-internal`. Until that record is deleted,
+`mikrotik-dns` leaves it alone (ADR 0003), so the hostname can merge
+early.
+
+Moving the name covers clients that live in no repository: Claude Code
+and SDK settings on workstations, and Home Assistant UI entries. The
+rollback is one router record. A per-client repoint would need a change
+in every client, and a rollback in every client.
+
+The cluster database is replaced by a fresh dump of Forge's, so virtual
+keys issued on Forge keep working. The keys the cluster's provisioner
+issued are re-issued afterwards. The image here (1.111.1) is newer than
+Forge's (v1.100.1), so the restore migrates forward. The master key and
+salt key are the same values as on Forge.
+
 ### Consequences
 
 - Good, because a sled failure is not a Forge failure for clients that
   have moved, and Forge stops spending CPU on this process after cutover
 - Bad, because a chassis failure takes the proxy down with the cluster
 - Bad, because Atrium and Whiskey still require the Forge container until
-  the admission hook moves
+  the admission hook moves. Amended 2026-11-30: Atrium is retired and
+  Whiskey does not call the proxy
 - The salt key is copied once and then left unchanged
 
 ## Pros and Cons of the Options
