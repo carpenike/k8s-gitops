@@ -1,0 +1,85 @@
+# stemma
+
+The family history site ([carpenike/stemma](https://github.com/carpenike/stemma)).
+Every fact links to its evidence and grade. The data includes living
+people's names, so the whole namespace is treated as owner-tier. The
+[spec](https://github.com/carpenike/stemma/blob/main/docs/spec.md) and the
+[deploy notes](https://github.com/carpenike/stemma/blob/main/docs/deploy.md),
+which list what the app expects from a deployment, are in that repository.
+
+## What runs
+
+Namespace `stemma`, chart `app-template` 5.3.0, image
+`ghcr.io/carpenike/stemma`, pinned by tag and digest to stemma main `64b056d` (#3). The image is built by
+the stemma repository's `.github/workflows/image.yml` on the
+`stemma-k8s-build` runners ([actions-runners.md](../platform/actions-runners.md)).
+
+| Controller | Kind | What it does | Secret |
+| --- | --- | --- | --- |
+| `stemma` | Deployment, 1 replica | Init container `migrate` (`stemma migrate`), then the api. The owner host (review queue) on 8081 is the only port in the Service | `stemma-migrator` (init only); `stemma-api`: seven DSNs, owner token hash, cookie secret |
+| `worker` | Deployment, 1 replica | Waits for `kubectl exec`. Imports and Pass B run here | `stemma-worker`: seven DSNs and the Anthropic API key |
+
+Both mount Rook's `stemma-originals` Secret for the bucket.
+
+| Storage | What |
+| --- | --- |
+| Database `stemma` on postgres17 | Every fact. Roles in [postgres17.md](../platform/postgres17.md#stemma) |
+| ObjectBucketClaim `stemma-originals` (`ceph-bucket`) | Every imported file, keyed by content hash. Flux never prunes it |
+| PVC `stemma-intake` (`ceph-filesystem`, RWX, 20Gi) | The intake folder, mounted at `/intake` in the worker only. Nothing permanent |
+
+## Network
+
+- HTTPRoute `stemma` on `envoy-internal`, host `stemma.<cluster zone>`,
+  to port 8081. Label `gateway.holthome.net/auth: app`: Stemma's own login
+  is the only one ([gateway-auth.md](../platform/gateway-auth.md)). Until
+  Stemma's build step 9 that login is a temporary owner token; step 9 adds
+  Pocket ID and deletes the token, and the label becomes `native`.
+- The public host and the MCP port (8082) are not routed yet.
+- `ciliumnetworkpolicy.yaml`: default deny. The api takes 8081 from
+  `envoy-internal` only and reaches DNS, postgres17 and the Ceph object
+  gateway. The worker takes nothing in and reaches the same, plus
+  `api.anthropic.com:443`. Only the worker reaches a model API, as the spec
+  requires.
+
+## 1Password
+
+Item `stemma` in vault `k8s-secrets`:
+
+| Field | What |
+| --- | --- |
+| `migrator_password` … `auth_password` | One random password per database role ([postgres17.md](../platform/postgres17.md#stemma)) |
+| `owner_token_sha256` | SHA-256, in hex, of the temporary owner token. Keep the token itself in 1Password too, in a field the cluster does not read |
+| `cookie_secret` | A random string of at least 32 characters. Signs the owner cookie and the five-minute image URLs |
+| `anthropic_api_key` | Anthropic API key for Pass B note extraction |
+
+The image is private; `ghcr-pull` reads the existing `ghcr-pull` item.
+
+## First run
+
+From a workstation with cluster access:
+
+```sh
+# Copy the GEDCOM and the file bundles into the intake folder.
+pod=$(kubectl -n stemma get pod -l app.kubernetes.io/controller=worker -o name | head -1)
+kubectl -n stemma cp ./tree.ged "${pod#pod/}:/intake/tree.ged"
+kubectl -n stemma cp ./bundles "${pod#pod/}:/intake/bundles"
+
+kubectl -n stemma exec deploy/stemma-worker -- stemma import-gedcom /intake/tree.ged
+kubectl -n stemma exec deploy/stemma-worker -- stemma import-files /intake/bundles
+kubectl -n stemma exec deploy/stemma-worker -- stemma pass-b I231
+```
+
+Each command prints counts only, never names. Then sign in at the owner
+host with the owner token and review the proposals.
+
+## Not done yet
+
+- The spec's owner host is tailnet only. Here it is on `envoy-internal`,
+  which the LAN reaches too.
+- The bucket is not versioned or object-locked. Stemma never overwrites a
+  key, but the bucket does not enforce it.
+- No nightly database dump to a `backups` bucket yet; postgres17's own
+  backups cover the database. The `derived` and `public-site` buckets come
+  with later build steps.
+- The intake sync from OneDrive is not built. The intake folder is filled by
+  hand.

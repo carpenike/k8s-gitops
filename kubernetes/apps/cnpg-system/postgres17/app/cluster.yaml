@@ -190,6 +190,66 @@ spec:
         comment: Home Assistant recorder (home-automation; owner of home_assistant)
         passwordSecret:
           name: home-assistant-recorder-db
+      # Stemma (namespace stemma, docs/apps/stemma.md). stemma_migrator owns
+      # the database and runs the migrations; the app never connects as it.
+      # One login role per tier, NOINHERIT. Row-level security enforces the
+      # tiers, and the migration refuses a role that is a superuser, bypasses
+      # RLS or can create roles. Item stemma, field <role>_password.
+      - name: stemma_migrator
+        ensure: present
+        login: true
+        comment: Stemma migrations (owner of stemma)
+        passwordSecret:
+          name: stemma-migrator-db
+      - name: stemma_public
+        ensure: present
+        login: true
+        inherit: false
+        comment: Stemma public tier (anonymous pages)
+        passwordSecret:
+          name: stemma-public-db
+      - name: stemma_household
+        ensure: present
+        login: true
+        inherit: false
+        comment: Stemma household tier
+        passwordSecret:
+          name: stemma-household-db
+      - name: stemma_family
+        ensure: present
+        login: true
+        inherit: false
+        comment: Stemma family tier
+        passwordSecret:
+          name: stemma-family-db
+      - name: stemma_owner
+        ensure: present
+        login: true
+        inherit: false
+        comment: Stemma owner tier (review queue)
+        passwordSecret:
+          name: stemma-owner-db
+      - name: stemma_worker
+        ensure: present
+        login: true
+        inherit: false
+        comment: Stemma imports and note extraction
+        passwordSecret:
+          name: stemma-worker-db
+      - name: stemma_research
+        ensure: present
+        login: true
+        inherit: false
+        comment: Stemma research agents (MCP)
+        passwordSecret:
+          name: stemma-research-db
+      - name: stemma_auth
+        ensure: present
+        login: true
+        inherit: false
+        comment: Stemma token and session lookups
+        passwordSecret:
+          name: stemma-auth-db
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/postgresql.cnpg.io/database_v1.json
 apiVersion: postgresql.cnpg.io/v1
@@ -395,4 +455,24 @@ spec:
   databaseReclaimPolicy: retain
   extensions:
     - name: pg_trgm
+      ensure: present
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/postgresql.cnpg.io/database_v1.json
+# Stemma (family history; namespace stemma, docs/apps/stemma.md). Owner:
+# stemma_migrator. pg_trgm and fuzzystrmatch for name search; created here as
+# superuser so the migration's CREATE EXTENSION IF NOT EXISTS is a no-op.
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: stemma
+spec:
+  cluster:
+    name: postgres17
+  name: stemma
+  owner: stemma_migrator
+  databaseReclaimPolicy: retain
+  extensions:
+    - name: pg_trgm
+      ensure: present
+    - name: fuzzystrmatch
       ensure: present

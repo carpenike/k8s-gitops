@@ -404,3 +404,20 @@ The snapshot tables in `homelab_finance` (`reconcile_daily`,
 `sync_health_daily`, `hygiene_daily`) are the only record of past bank
 balances, so restore them; never let the export job recreate them empty.
 Keep Forge's database for a week after the cutover before dropping it.
+
+## Stemma
+
+Database `stemma` holds the family history site's facts
+([stemma.md](../apps/stemma.md)). Its owner `stemma_migrator` runs the
+migrations and nothing else. Seven more login roles, all `NOINHERIT`, are one
+per audience tier and job: `stemma_public`, `stemma_household`,
+`stemma_family`, `stemma_owner`, `stemma_worker`, `stemma_research` and
+`stemma_auth`. Stemma's row-level security grants each one its rows, and its
+first migration stops if a role is missing, a superuser, bypasses RLS or can
+create roles. The Database object creates `pg_trgm` and `fuzzystrmatch`.
+
+1Password item `stemma` in vault `k8s-secrets` holds one strong random
+password per role, in fields `migrator_password`, `public_password`,
+`household_password`, `family_password`, `owner_password`,
+`worker_password`, `research_password` and `auth_password`. Namespace
+`stemma` reads the same fields for its DSNs.
