@@ -78,6 +78,13 @@ spec:
           permissions:
             image: &mcpImage
               # Built by carpenike/mcp .github/workflows/image.yml from main
+              # 1d7c17b, 0.94.0: carpenike/mcp#224, the finance policy store
+              # (finance_policy/, the homelab-finance-policy CLI and the policy
+              # tools), inert here: HOMELAB_MCP_FINANCE_POLICY_BACKEND stays
+              # "repo" until the import has run (docs/apps/homelab-mcp.md,
+              # "Finance policy store"); #228, the in-month drift check in the
+              # Friday weekly report. Digest from the image workflow run
+              # 46327572122 push log.
               # 51d98d9, 0.93.1: carpenike/mcp#221, the monthly review packet
               # (finances_review_prepare / _checkin / _preview_record / _record),
               # Appended-Via attribution and the reserved "Monthly review:" title
@@ -240,7 +247,7 @@ spec:
               # follows a floating tag and this pins the immutable sha- one,
               # so it is bumped by hand on every release.
               repository: ghcr.io/carpenike/homelab-mcp
-              tag: sha-51d98d9c9e1de3c09b9cf6d2fecd5960f5e6be55@sha256:06bd119c865e8e4ac3cbc4f4bdd2865815bb293952c3a4ebd97e510ba7e06142
+              tag: sha-1d7c17b3240aee3eba2deab33dd74e8c66c95bb5@sha256:ba53333697a50b1d9c4cf87b73a119e8ba6c54906dc99c2c216c587869d7e2b1
             command:
               - /bin/sh
               - -c
@@ -1041,8 +1048,8 @@ spec:
               # Built by carpenike/mcp .github/workflows/image.yml from main
               # (722b4fc, 0.89.0, carpenike/mcp#218). Moves with the app image
               # above. Digest from the image workflow run 46278037514 push log.
-              # Stays on 722b4fc while the app is on 51d98d9: #220, #221, #222,
-              # #223, #225, #226 and #227 changed no sidecar file.
+              # Stays on 722b4fc while the app is on 1d7c17b: #220-#228 changed no
+              # sidecar file.
               repository: ghcr.io/carpenike/homelab-mcp-actual-sidecar
               tag: sha-722b4fc471e21ee7636f58a4edb23009c3391c52@sha256:20a116676c5486e185e547174179437746c14562f2cbbf1b4497b59fc0c4309c
             env:
