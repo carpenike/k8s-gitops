@@ -1636,9 +1636,8 @@ spec:
               repository: ghcr.io/carpenike/hermes-screen
               # Built from images/hermes-screen by hermes-screen-image.yaml.
               # Floating tag, digest re-pinned by Renovate (docs/apps/hermes.md).
-              # This digest is the PR build of 46971ea (v0.23.0-46971ea: the
-              # restart-only key); Renovate repins it to rebuild's build.
-              tag: v0.23.4@sha256:81ed011254bfea898bbfcd25cfa8048554e0ce684f50173f8c500d6712761346
+              # This digest is rebuild's build of fa505ea (cua-driver 0.63.1).
+              tag: v0.23.4@sha256:fde55ba0887539c2fb74ea5cebd413d45fc9dd9acc2544aa4a627e46713d2cdd
             env:
               TZ: America/New_York
             probes:
