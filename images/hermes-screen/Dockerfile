@@ -38,12 +38,12 @@ SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 # k8s-gitops: Renovate bumps both versions below (the annotations; the
 # trycua/cua tag format is handled in .renovaterc.json5).
 # renovate: datasource=github-releases depName=trycua/cua
-ARG CUA_DRIVER_VERSION=0.41.3
+ARG CUA_DRIVER_VERSION=0.63.1
 # sha256 of cua-driver-rs-<version>-linux-<arch>-binary.tar.gz, checked before extraction:
 # the tarball becomes a root-owned binary on PATH in the published default sandbox, so a
 # replaced release asset must fail the build. Re-hash both assets when bumping the version.
-ARG CUA_DRIVER_X86_64_SHA256=a00a7bc4a648adbcbc93bfbf5a058daf71ce8838ee172e33b197aaf649ecee14
-ARG CUA_DRIVER_ARM64_SHA256=9fe4b3a28eb0e1df9b48b26ba56c1c454966824bdd6e0f077d59d283d7c76cc4
+ARG CUA_DRIVER_X86_64_SHA256=2d085cffe0fc1c7cb93286ae81aa4d0dd4d7c667649f6f2f19ada6a9a56eda50
+ARG CUA_DRIVER_ARM64_SHA256=9110403e308ca5b2d0ae23d3225b4e966661f5ac18481fecdcac0114ac91a490
 # k8s-gitops: exact Playwright version instead of playwright@1.
 # renovate: datasource=npm depName=playwright
 ARG PLAYWRIGHT_VERSION=1.65.1
