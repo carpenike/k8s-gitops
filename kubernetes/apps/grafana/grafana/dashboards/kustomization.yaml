@@ -8,6 +8,12 @@
 #   whiskey-whiskey-whiskey
 #                      hosts/forge/infrastructure/observability/dashboards
 #                      (folder "Applications", alloy.nix)
+#   teslamate          upstream TeslaMate v4.4.0 grafana/dashboards, with
+#                      internal/ and reports/ flattened in, unchanged
+#                      (folder "TeslaMate", as Forge's teslamate module
+#                      provisioned them). Two ConfigMaps, because together
+#                      they come close to the 1 MiB object limit; the
+#                      HelmRelease projects both into one directory.
 # The dashboard UIDs are Forge's, so links and the copied grafana.db keep
 # pointing at the same boards. No hash suffix: the HelmRelease mounts these
 # by name, and reloader restarts Grafana when one changes (Grafana also
@@ -34,5 +40,33 @@ configMapGenerator:
     files:
       - ./whiskey-whiskey-whiskey/whiskey-audience.json
       - ./whiskey-whiskey-whiskey/whiskey-faro-rum.json
+  - name: grafana-dashboards-teslamate-1
+    files:
+      - ./teslamate/battery-health.json
+      - ./teslamate/charge-details.json
+      - ./teslamate/charge-level.json
+      - ./teslamate/charges.json
+      - ./teslamate/charging-stats.json
+      - ./teslamate/database-info.json
+      - ./teslamate/drive-details.json
+      - ./teslamate/drive-stats.json
+      - ./teslamate/drives.json
+      - ./teslamate/dutch-tax.json
+      - ./teslamate/efficiency.json
+      - ./teslamate/home.json
+  - name: grafana-dashboards-teslamate-2
+    files:
+      - ./teslamate/locations.json
+      - ./teslamate/mileage.json
+      - ./teslamate/overview.json
+      - ./teslamate/projected-range.json
+      - ./teslamate/states.json
+      - ./teslamate/statistics.json
+      - ./teslamate/temperatures.json
+      - ./teslamate/timeline.json
+      - ./teslamate/trip.json
+      - ./teslamate/updates.json
+      - ./teslamate/vampire-drain.json
+      - ./teslamate/visited.json
 generatorOptions:
   disableNameSuffixHash: true

@@ -179,10 +179,19 @@ spec:
         existingClaim: grafana-data
         globalMounts:
           - path: /var/lib/grafana
+      # grafana-datasources, plus the TeslaMate datasource from its own
+      # optional Secret (externalsecret.yaml), in one provisioning directory.
       datasources:
-        type: secret
-        name: grafana-datasources
-        defaultMode: 0440
+        type: custom
+        volumeSpec:
+          projected:
+            defaultMode: 0440
+            sources:
+              - secret:
+                  name: grafana-datasources
+              - secret:
+                  name: grafana-datasource-teslamate
+                  optional: true
         globalMounts:
           - path: /etc/grafana/provisioning/datasources
             readOnly: true
@@ -209,6 +218,19 @@ spec:
         name: grafana-dashboards-whiskey-whiskey-whiskey
         globalMounts:
           - path: /var/lib/grafana-dashboards/whiskey-whiskey-whiskey
+            readOnly: true
+      # TeslaMate's boards, split over two ConfigMaps (dashboards/kustomization.yaml).
+      dashboards-teslamate:
+        type: custom
+        volumeSpec:
+          projected:
+            sources:
+              - configMap:
+                  name: grafana-dashboards-teslamate-1
+              - configMap:
+                  name: grafana-dashboards-teslamate-2
+        globalMounts:
+          - path: /var/lib/grafana-dashboards/teslamate
             readOnly: true
       # Plugin downloads unpack through the temp directory.
       tmp:
