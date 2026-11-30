@@ -28,9 +28,9 @@ spec:
               repository: ghcr.io/carpenike/openproject-mcp
               # Built from images/openproject-mcp by openproject-mcp-image.yaml.
               # Floating tag, digest re-pinned by Renovate. This digest is the
-              # PR build of 8251aa1 (0.6.2-8251aa1): the alert relay's webhook-id
-              # covers the exact bytes it forwards.
-              tag: 0.6.2@sha256:43d1a0be512987078e8fe3604585c8460aff7927f0b3316dc50e685a9fc8c0cf
+              # PR build of 6400370 (0.7.0-6400370): the alert relay holds
+              # resolves for a quiet window and caps firing forwards per hour.
+              tag: 0.7.0@sha256:8949dfb9a628b9f9571f072318e87e01a3fa96d340a8da7315eaef1eee6ba239
             env:
               OPENPROJECT_URL: http://openproject.openproject.svc.cluster.local:8080
               # Links the tools hand back, for Ryan to open.
