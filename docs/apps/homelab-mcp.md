@@ -336,6 +336,7 @@ Also:
 | --- | --- | --- |
 | `homelab-mcp-signal` | `number`, `group_id`, `ops_group_id`, `bot_uuid`, `capture_senders` | `HOMELAB_MCP_SIGNAL_*` in sops `homelab-mcp/finance-signal-env` |
 | `homelab-finance` | `report_password` (new field) | none; generate |
+| `homelab-finance` | `policy_password` (new field) | none; generate ([Finance policy store](#finance-policy-store)) |
 | `homelab-mcp-email` | `username`, `read_password`, `write_password` | none; Stalwart app passwords ([Email](#email)) |
 | `homelab-mcp-email-send` | `send_password` | none; only when sending is wanted ([Email](#email)) |
 | `homelab-mcp-icloud` | `username`, `password` | none; Apple app-specific password ([iCloud](#icloud)) |
@@ -418,6 +419,86 @@ and `/mcp/full` through the `"read"` and `"all"` tiers and are listed on
   points at `Personal/Fitness/Status.md`, whose `target_kcal` and
   `target_protein_g` frontmatter are the day's targets. Steffi has neither
   yet, so she gets nutrition only and no diary comparison.
+
+## Finance policy store
+
+The finance policy (what was `tools/finances_config.json`), the ticklers,
+the planned-spend queue and the project slug registry
+(`TICKLERS.md`, `PLANNED.md`, `PROJECTS.md` in the finances repo) move to a
+versioned store (carpenike/mcp `homelab_mcp/finance_policy`):
+
+- Store: postgres17 database `homelab_finance`, schema `finance_policy`,
+  owned by login `homelab_finance_policy` (`HOMELAB_MCP_FINANCE_POLICY_DSN`
+  in `homelab-mcp-env`, password from item `homelab-finance`, field
+  `policy_password`; [postgres17.md](../platform/postgres17.md#1password)).
+  The code creates its tables in that schema, never the schema itself, and
+  grants SELECT on them to `homelab_finance_report`. Grafana and
+  `homelab_finance_money` get nothing: the store holds payroll and bill
+  amounts.
+- The scheduler reads through `homelab_finance_report`
+  (`HOMELAB_MCP_FINANCE_POLICY_READER_DSN` in `homelab-mcp-jobs`, the same
+  DSN as `HOMELAB_MCP_FINANCES_REPORT_PG_DSN`).
+- Who may use and change it (Ryan, 2026-11-29, D2):
+  `HOMELAB_MCP_FINANCE_POLICY_VIEWS` is `/mcp/full` only. Ryan confirms the
+  floor and alert thresholds (tier `protected`), Steward confirms bill
+  amounts (tier `standard`). The bots sign in as Ryan, so
+  `HOMELAB_MCP_FINANCE_POLICY_APPROVERS` names views. Steward's view is
+  added to `standard` (and to the views) only together with the access-fix
+  batch that grants Steward the tools.
+- `HOMELAB_MCP_FINANCE_POLICY_VAULT_NOTE: "true"`: after each store write
+  the server rewrites `Personal/Finances/Policy (generated).md` in the vault.
+  It is the note's only writer: the `finances` domain in
+  `app/vault-policy.yaml` lists it as `protected`, so no agent can edit it.
+  A person can still edit it in Obsidian and obsidian-sync will carry that
+  edit, but the next store write overwrites it, so a hand edit never lasts.
+  Change the numbers with `finances_policy_propose`.
+- Approvers must be `view:/<path>` entries; the server refuses a subject or
+  email at startup, because every bot's token carries Ryan's.
+
+Until the cutover the store is inert: `HOMELAB_MCP_FINANCE_POLICY_BACKEND`
+is `repo`, `HOMELAB_MCP_FINANCES_CONFIG_PATH` is not set (the tools read the
+packaged config), and no job runs `materialize`. On the `repo` backend the
+policy tools are not registered (so nothing can write a row that would block
+the one-shot import), and the report jobs do not pin the store even though
+the reader DSN is present (carpenike/mcp `finance_runtime/reader.py` also
+requires the backend to be `postgres`).
+
+Cutover:
+1. Create field `policy_password` in 1Password item `homelab-finance`. Until
+   it exists, `homelab-finance-policy-db`, `homelab-mcp` and the role are
+   not ready ([postgres17.md](../platform/postgres17.md#1password)).
+2. After this change merges and the carpenike/mcp release that ships
+   `homelab-finance-policy` is pinned, run once in the worker's app
+   container:
+
+   ```sh
+   kubectl -n homelab-mcp exec deploy/homelab-mcp -c app -- \
+     homelab-finance-policy import --from-repo /var/lib/homelab-mcp/finances \
+       --config <path>
+   ```
+
+   `--config` is the packaged `finances_config.json`; its path is the
+   default printed by `homelab-finance-policy import --help`. The import
+   copies that file as it is in the pinned release. Any pending carpenike/mcp
+   PR that still edits `finances_config.json` (at the time of writing #226,
+   the revolving-card buffer keys) either merges and is pinned first, or its
+   change is re-entered afterwards as a `finances_policy_propose`. The import
+   refuses a store that already has rows, and writes nothing if a source
+   row does not parse.
+3. Then `homelab-finance-policy materialize` (same container), which writes
+   `/var/lib/homelab-mcp/state/finance-policy/current.json`
+   (`HOMELAB_MCP_FINANCE_POLICY_MATERIALIZE_PATH`). `homelab-finance-policy
+   status` prints the version and counts.
+4. A follow-up pull request sets `HOMELAB_MCP_FINANCE_POLICY_BACKEND:
+   postgres` in the app container AND the scheduler (the scheduler's
+   setting is what turns on report pinning), points `HOMELAB_MCP_FINANCES_CONFIG_PATH` (app and scheduler)
+   at the materialize path, and adds
+   `*/5 * * * * homelab-finance-policy materialize` to the scheduler's
+   crontab.
+
+Rollback: set the backend back to `repo` and unset
+`HOMELAB_MCP_FINANCES_CONFIG_PATH`. The tables stay (the Database's
+`databaseReclaimPolicy` is `retain`).
 
 ## Shared state
 

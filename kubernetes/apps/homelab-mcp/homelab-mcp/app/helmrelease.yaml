@@ -451,6 +451,25 @@ spec:
               # the fixed path the capture and report jobs check.
               HOMELAB_MCP_FINANCES_CONTEXT_DB_PATH: /var/lib/homelab-mcp/finances-context.db
               HOMELAB_MCP_MONEY_PG_SCHEMA: household_finance
+              # Finance policy store (docs/apps/homelab-mcp.md, "Finance policy
+              # store"): versioned policy, ticklers, planned spend and project
+              # slugs in schema finance_policy (DSN in homelab-mcp-env). Inert:
+              # the backend stays "repo" until the one-time import has run, and
+              # FINANCES_CONFIG_PATH is not pointed at the materialized file
+              # yet. Approvers (Ryan, 2026-11-29, D2): Ryan confirms the floor
+              # and alert thresholds ("protected"), Steward confirms bill
+              # amounts ("standard"). The bots sign in as Ryan, so the view is
+              # what tells them apart. Steward's view joins "standard" only in
+              # the access-fix batch that grants Steward the tools (another
+              # change). Keep schema and path in step with the scheduler.
+              HOMELAB_MCP_FINANCE_POLICY_SCHEMA: finance_policy
+              HOMELAB_MCP_FINANCE_POLICY_VIEWS: '["/mcp/full"]'
+              HOMELAB_MCP_FINANCE_POLICY_APPROVERS: '{"protected": ["view:/mcp/full"], "standard": ["view:/mcp/full"]}'
+              HOMELAB_MCP_FINANCE_POLICY_MATERIALIZE_PATH: /var/lib/homelab-mcp/state/finance-policy/current.json
+              HOMELAB_MCP_FINANCE_POLICY_BACKEND: repo
+              # Render the current policy into Personal/Finances/Policy
+              # (generated).md, which vault-policy.yaml protects from agents.
+              HOMELAB_MCP_FINANCE_POLICY_VAULT_NOTE: "true"
               HOMELAB_MCP_MFP_ENABLED: "true"
               HOMELAB_MCP_MFP_COOKIES_FILE: /run/mfp/cookies.json
               # NYT Cooking (carpenike/mcp#196, 0.81.0): read-only search, recipes
@@ -1247,6 +1266,13 @@ spec:
               HOMELAB_MCP_FINANCES_REPO_URL: https://github.com/carpenike/finances.git
               HOMELAB_MCP_FINANCES_REPO_PATH: /var/lib/homelab-mcp/finances
               HOMELAB_MCP_MONEY_PG_SCHEMA: household_finance
+              # Finance policy store: same schema and materialize path as the
+              # app container (reader DSN in homelab-mcp-jobs). No job uses
+              # them until the cutover adds the materialize line to the crontab,
+              # and reports pin the store only once the cutover also sets
+              # HOMELAB_MCP_FINANCE_POLICY_BACKEND: postgres here.
+              HOMELAB_MCP_FINANCE_POLICY_SCHEMA: finance_policy
+              HOMELAB_MCP_FINANCE_POLICY_MATERIALIZE_PATH: /var/lib/homelab-mcp/state/finance-policy/current.json
               # Bank ingestion (carpenike/mcp nix/finances-ingest.nix, with
               # Forge's values): one pull a day, anchored to 19:30 UTC.
               HOMELAB_MCP_FINANCES_INGEST_ENABLED: "true"

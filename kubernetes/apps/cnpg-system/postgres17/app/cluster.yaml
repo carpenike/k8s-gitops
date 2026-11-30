@@ -135,6 +135,12 @@ spec:
         comment: homelab-mcp Signal finance reports (money_overview and export_runs, read only)
         passwordSecret:
           name: homelab-finance-report-db
+      - name: homelab_finance_policy
+        ensure: present
+        login: true
+        comment: homelab-mcp finance policy store (owner of schema finance_policy in homelab_finance)
+        passwordSecret:
+          name: homelab-finance-policy-db
       - name: finances_context
         ensure: present
         login: true
@@ -277,6 +283,12 @@ spec:
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/postgresql.cnpg.io/database_v1.json
 # Household finance projection for Grafana and money_*. Owner: homelab-mcp's finances export. Its snapshot tables are the only history of bank balances; restore them, never recreate.
+# Schema finance_policy is the finance policy store (carpenike/mcp
+# homelab_mcp/finance_policy): versioned policy, ticklers, the planned-spend
+# queue and the project slugs. Its login owns it; the code creates its tables
+# there, never the schema, and grants SELECT on them to
+# homelab_finance_report only. Grafana and money get nothing: it holds
+# payroll and bill amounts.
 apiVersion: postgresql.cnpg.io/v1
 kind: Database
 metadata:
@@ -287,6 +299,10 @@ spec:
   name: homelab_finance
   owner: homelab_finance
   databaseReclaimPolicy: retain
+  schemas:
+    - name: finance_policy
+      owner: homelab_finance_policy
+      ensure: present
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/postgresql.cnpg.io/database_v1.json
 # What people said about transactions (Signal replies, tool notes). Owner: finances_context; the table is created by homelab-mcp on first connect.
