@@ -51,6 +51,11 @@ spec:
               # The bot the Alertmanager relay wakes (route alerts on its board
               # listener; docs/apps/hermes.md, "Alerts").
               ALERTS_BOT: hank
+              # Each forward is a model turn on Hank (README "Alertmanager
+              # relay"): a resolve waits for two quiet hours, so a flap never
+              # reaches him, and at most ten firing groups an hour get through.
+              ALERTS_RESOLVE_QUIET_SECONDS: "7200"
+              ALERTS_MAX_PER_HOUR: "10"
             # OPENPROJECT_WEBHOOK_SECRET and HERMES_WEBHOOK_SECRET. Without
             # them the relay answers 404 and the MCP server works as before.
             envFrom:
