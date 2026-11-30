@@ -51,6 +51,7 @@ Node config and first install are next to the files they describe:
 | [mail.md](apps/mail.md) | Stalwart mail server: postgres17 and RGW storage, backups, names, and first-run setup |
 | [scrypted.md](apps/scrypted.md) | Scrypted NVR on VLAN 30 |
 | [home-automation.md](apps/home-automation.md) | EMQX, zigbee2mqtt, Z-Wave JS UI and Home Assistant moved from Forge; hass-config deployed by git-sync; the four cutovers |
+| [go2rtc.md](apps/go2rtc.md) | go2rtc camera relay on VLAN 30 for Home Assistant, moved from Forge: stream URLs in 1Password, the Home Assistant config entry rewrite |
 | [schoolhouse.md](apps/schoolhouse.md) | Schoology ingest CronJob and health server |
 | [lading.md](apps/lading.md) | Amazon, Costco and Sam's Club sync per account, and token seeds |
 | [grocy.md](apps/grocy.md) | Grocy food inventory, moved from Forge: per-person Pocket ID login, the copy, and the homelab-mcp tools |
@@ -93,3 +94,4 @@ Records use the [MADR](https://adr.github.io/madr/) headings.
 | [0015](adr/0015-mail-pocket-id.md) | Stalwart accounts from Pocket ID | proposed |
 | [0016](adr/0016-obsidian-headless-sync.md) | Obsidian vault for the agents, via Obsidian's headless Sync client | proposed |
 | [0018](adr/0018-home-automation.md) | Home automation on the Talos cluster | proposed |
+| [0021](adr/0021-go2rtc.md) | go2rtc on the Talos cluster, on VLAN 30 | proposed |

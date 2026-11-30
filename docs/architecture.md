@@ -51,6 +51,7 @@ Flux syncs `kubernetes/apps` from this GitHub repository. The branch in
 | Home automation | EMQX (one node), zigbee2mqtt, Z-Wave JS UI (USB stick on one sled) and Home Assistant (`vlan30` `10.30.0.32`, recorder on `postgres17`, config from hass-config by git-sync); shipped at replicas 0, moving from Forge (see [home-automation.md](apps/home-automation.md), ADR 0018) | EMQX 6.3.3, zigbee2mqtt 2.14.2, Z-Wave JS UI 11.27.0, Home Assistant 2026.10.1 |
 | Agents | Hermes Agent, one `hermes-<bot>` namespace per bot: agent pod (runc) plus screen pod (`kata-qemu`), Matrix `@chief` (see [hermes.md](apps/hermes.md)) | v0.23.0 |
 | Website | `ryanholt.net` static site, nginx-unprivileged, external gateway (see [website.md](apps/website.md)) | 1.31.7 |
+| Camera relay | go2rtc in `home-automation` on `vlan30` `10.30.0.35`: Scrypted RTSP to WebRTC for Home Assistant's camera cards, config from an ExternalSecret, no volume; shipped at replicas 0, moving from Forge (see [go2rtc.md](apps/go2rtc.md), ADR 0021) | 1.9.14 |
 | Food inventory | Grocy, moving off Forge, SQLite on Ceph RBD, internal gateway with a per-person Pocket ID identity header, one replica. Waits for the Forge copy before it starts (see [grocy.md](apps/grocy.md)) | LinuxServer.io `v4.7.1-ls352` |
 | Workout log | replog, moving off Forge, SQLite on Ceph RBD, public gateway, one replica. Merging does not move the name off Forge (see [replog.md](apps/replog.md)) | `sha-7f52207d2a05d806981852e34752b68fa43986b3` |
 
@@ -90,7 +91,8 @@ VLAN themselves. The phones are on VLAN 30. Cameras are on VLAN 50
 is `10.30.0.1`. Scrypted's address is `10.30.0.31/16`, which has to stay
 outside the wireless DHCP pool `10.30.100.0/24`. The app is
 `kubernetes/apps/scrypted`. ADR 0008 and [scrypted.md](apps/scrypted.md).
-Home Assistant's address is `10.30.0.32/16` (ADR 0018).
+Home Assistant's address is `10.30.0.32/16` (ADR 0018). go2rtc's is
+`10.30.0.35/16`, its WebRTC candidate for the phones (ADR 0021).
 Cilium `cni.exclusive` is false
 and `devices` stays `ens1f0`. See [multus.md](platform/multus.md) and ADR 0007.
 
@@ -236,7 +238,8 @@ the November 2026 sled-1 frame errors.
 
 Plex, transcode, and Pocket ID stay on Forge. Home automation (Home
 Assistant, zigbee2mqtt, Z-Wave JS UI with its USB stick, and EMQX) is
-moving here, ADR 0018 and [home-automation.md](apps/home-automation.md).
+moving here, ADR 0018 and [home-automation.md](apps/home-automation.md),
+and go2rtc with it, ADR 0021 and [go2rtc.md](apps/go2rtc.md).
 Scrypted runs here and reaches the cameras on VLAN 50 from its
 VLAN 30 address. ADR 0008. The NAS boxes serve files and backups. They
 are not Kubernetes nodes. Garage on the backup NAS is a NixOS change,
