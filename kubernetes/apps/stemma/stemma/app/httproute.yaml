@@ -1,0 +1,40 @@
+---
+# The owner host: the review queue. Internal gateway only (LAN and tailnet);
+# mikrotik-dns publishes it. Stemma's spec asks for tailnet only; this
+# cluster's tailnet path is the same envoy-internal address, so the LAN can
+# reach it too (docs/apps/stemma.md).
+#
+# One login per route (docs/platform/gateway-auth.md): until Stemma's build
+# step 9 adds its own Pocket ID client, its only login is the temporary owner
+# token (a 256-bit secret), so the route is labelled app. Step 9 changes the
+# label to native. The public host and the MCP port are not routed yet.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: stemma
+  labels:
+    gateway.holthome.net/auth: app
+spec:
+  hostnames:
+    - stemma.${SECRET_DOMAIN}
+  parentRefs:
+    - name: envoy-internal
+      namespace: network
+  rules:
+    - backendRefs:
+        - name: stemma
+          port: 8081
+---
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata:
+  name: stemma-gateway-auth
+spec:
+  from:
+    - group: gateway.envoyproxy.io
+      kind: SecurityPolicy
+      namespace: network
+  to:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: stemma

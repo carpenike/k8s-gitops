@@ -1,0 +1,173 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/helm.toolkit.fluxcd.io/helmrelease_v2.json
+# Stemma (carpenike/stemma), the family history site. One image, two pods:
+#
+#   stemma  Deployment. The api: the owner host (review queue) on 8081, the
+#           public host on 8080 and MCP on 8082. Only 8081 is in the Service
+#           and routed. An init container runs the migrations first, as
+#           stemma_migrator; the app container never gets that DSN.
+#   worker  Deployment that waits. Ryan runs imports and Pass B in it with
+#           kubectl exec (docs/apps/stemma.md). It alone holds the Anthropic
+#           key and mounts the intake folder, and it alone may reach
+#           api.anthropic.com (ciliumnetworkpolicy.yaml).
+#
+# Both use every database role's DSN (stemma src/config.ts requires all
+# seven). Row-level security in the database enforces the tiers.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: stemma
+spec:
+  chartRef:
+    kind: OCIRepository
+    name: stemma
+  interval: 1h
+  timeout: 10m
+  values:
+    controllers:
+      stemma:
+        replicas: 1
+        strategy: Recreate
+        annotations:
+          reloader.stakater.com/auto: "true"
+        initContainers:
+          migrate:
+            image: &image
+              # Built by carpenike/stemma .github/workflows/image.yml from main
+              # (64b056d, carpenike/stemma #3).
+              repository: ghcr.io/carpenike/stemma
+              tag: sha-64b056d50907b1ff66ee84d2438f17729fa7a48e@sha256:919a9905a7e5b80ea270acf840b8cde297e67873b0318e628fc457c87bfa0012
+            command:
+              - stemma
+              - migrate
+            envFrom:
+              - secretRef:
+                  name: stemma-migrator
+            securityContext: &containerSecurity
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop:
+                  - ALL
+            resources:
+              requests:
+                cpu: 10m
+                memory: 64Mi
+              limits:
+                memory: 256Mi
+        containers:
+          app:
+            image: *image
+            env:
+              OWNER_HOSTS: stemma.${SECRET_DOMAIN}
+              # No public host yet: the public site is a later build step.
+              PUBLIC_HOSTS: ""
+              S3_ENDPOINT: http://rook-ceph-rgw-ceph-objectstore.rook-ceph.svc.cluster.local
+              S3_REGION: us-east-1
+              S3_BUCKET_ORIGINALS: stemma-originals
+            envFrom:
+              - secretRef:
+                  name: stemma-api
+              # AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY, written by Rook
+              # for the bucket claim.
+              - secretRef:
+                  name: stemma-originals
+            probes:
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  tcpSocket:
+                    port: 8081
+                  periodSeconds: 30
+                  failureThreshold: 3
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  tcpSocket:
+                    port: 8081
+                  periodSeconds: 10
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  tcpSocket:
+                    port: 8081
+                  periodSeconds: 5
+                  failureThreshold: 24
+            securityContext: *containerSecurity
+            resources:
+              requests:
+                cpu: 20m
+                memory: 128Mi
+              limits:
+                memory: 512Mi
+      worker:
+        replicas: 1
+        strategy: Recreate
+        annotations:
+          reloader.stakater.com/auto: "true"
+        containers:
+          app:
+            image: *image
+            # Waits for kubectl exec. Commands print counts only, never names
+            # (stemma src/cli.ts).
+            command:
+              - sleep
+              - infinity
+            env:
+              # The api's settings, plus the Pass B provider.
+              OWNER_HOSTS: stemma.${SECRET_DOMAIN}
+              PUBLIC_HOSTS: ""
+              S3_ENDPOINT: http://rook-ceph-rgw-ceph-objectstore.rook-ceph.svc.cluster.local
+              S3_REGION: us-east-1
+              S3_BUCKET_ORIGINALS: stemma-originals
+              STEMMA_EXTRACT_PROVIDER: claude
+            envFrom:
+              - secretRef:
+                  name: stemma-worker
+              - secretRef:
+                  name: stemma-originals
+            securityContext: *containerSecurity
+            resources:
+              requests:
+                cpu: 10m
+                memory: 128Mi
+              limits:
+                memory: 2Gi
+    defaultPodOptions:
+      automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: ghcr-pull
+      # A name with a dot is looked up as written first, so Cilium files the
+      # answer under that name and the toFQDNs rule matches (as schoolhouse).
+      dnsConfig:
+        options:
+          - name: ndots
+            value: "1"
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+    service:
+      app:
+        controller: stemma
+        ports:
+          http:
+            port: 8081
+    persistence:
+      intake:
+        existingClaim: stemma-intake
+        advancedMounts:
+          worker:
+            app:
+              - path: /intake
+      tmp:
+        type: emptyDir
+        globalMounts:
+          - path: /tmp
