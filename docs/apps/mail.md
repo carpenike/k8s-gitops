@@ -17,7 +17,7 @@ webmail).
 | --- | --- | --- |
 | Data (accounts, mailboxes, metadata, configuration) | Database `stalwart` on `postgres17` | Barman WAL archive and daily base backup to R2, 30-day point-in-time recovery ([postgres17.md](../platform/postgres17.md)) |
 | Full-text search | Same database (search store `Default`) | Same |
-| Blobs (message bodies, attachments, Sieve scripts) | RGW bucket `stalwart-blobs` on `ceph-objectstore` | CronJob `stalwart-blobs-r2`, hourly at :40, `rclone copy` to `<bucket>/stalwart/blobs/` |
+| Blobs (message bodies, attachments, Sieve scripts) | RGW bucket `stalwart-blobs` on `ceph-objectstore` | CronJob `stalwart-blobs-nas1`, hourly at :40, `rclone copy` to nas-1; `stalwart-blobs-r2`, daily 04:40 UTC, to R2 `<bucket>/stalwart/blobs/` ([backups.md](../platform/backups.md)) |
 | In-memory (rate limits, locks) | Local to the pod | Not needed |
 
 The pod has no volume. `/etc/stalwart/config.json` is the DataStore object
@@ -471,7 +471,7 @@ Renovate opens the image bump. Read the release notes before merging: a
 minor release can need steps the image does not do itself. A newer
 release may write data an older one cannot read, so the way back is the
 restore below, not the old tag. Check that the latest `postgres17`
-backup and the hourly blob copy (`stalwart-blobs-r2`) succeeded first.
+backup and the hourly blob copy (`stalwart-blobs-nas1`) succeeded first.
 
 The Recreate strategy means mail stops for the restart, about a minute.
 Senders retry, so nothing is lost.

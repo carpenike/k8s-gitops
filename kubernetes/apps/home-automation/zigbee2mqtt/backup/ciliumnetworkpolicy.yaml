@@ -11,6 +11,13 @@ spec:
     matchLabels:
       app.kubernetes.io/name: zigbee2mqtt-volsync
   egress:
+    # nas-1 Garage, the primary backup copy (docs/platform/backups.md).
+    - toCIDR:
+        - 10.20.0.11/32
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
     - toEndpoints:
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: kube-system

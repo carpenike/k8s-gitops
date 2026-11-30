@@ -169,12 +169,12 @@ Cloudflare R2: continuous WAL archiving plus a daily base backup
 (`postgres17-r2-daily`), 30-day recovery window. See
 [postgres17.md](platform/postgres17.md).
 
-VolSync copies app volumes to Cloudflare R2 with restic. The
+VolSync copies app volumes with restic to Garage on nas-1 (`<name>-nas1`), and a slower copy to Cloudflare R2 ([backups.md](platform/backups.md)). The
 ReplicationSource for a volume is in that app's `backup/` folder: Grafana,
 Grafana OnCall, homelab-mcp, Tuwunel and OpenProject. Hindsight's is in
 its `app/` folder, and each Hermes bot gets one from the `hermes-bot`
-component. They share 1Password item `volsync-r2-template`, with one
-repository path per volume. VolSync waits on `snapshot-controller` in `kube-system` (chart 0.1.2, external
+component. They share 1Password items `volsync-nas1-template` and
+`volsync-r2-template`, with one repository path per volume. VolSync waits on `snapshot-controller` in `kube-system` (chart 0.1.2, external
 snapshotter v8.7.0). That chart also carries the VolumeSnapshot CRDs.
 `ceph-block` has VolumeSnapshotClass `csi-ceph-block`.
 

@@ -1,5 +1,7 @@
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/volsync.backube/replicationsource_v1alpha1.json
+# Offsite copy in Cloudflare R2, weekly, Sunday 03:30 UTC. The primary copy is the
+# -nas1 ReplicationSource on nas-1.
 # The shape of kubernetes/examples/volsync-source.yaml, on the class name
 # from docs/architecture.md (csi-ceph-block). The snapshot is crash
 # consistent; RocksDB replays its WAL on restore, the same as after a power
@@ -12,10 +14,46 @@ metadata:
 spec:
   sourcePVC: tuwunel-data
   trigger:
-    schedule: "30 3 * * *"
+    schedule: "30 3 * * 0"
   restic:
     copyMethod: Snapshot
     repository: tuwunel-volsync
+    pruneIntervalDays: 7
+    cacheCapacity: 2Gi
+    volumeSnapshotClassName: csi-ceph-block
+    storageClassName: ceph-block
+    moverPodLabels:
+      app.kubernetes.io/name: tuwunel-volsync
+    moverSecurityContext:
+      runAsNonRoot: true
+      runAsUser: 1000
+      runAsGroup: 1000
+      fsGroup: 1000
+      seccompProfile:
+        type: RuntimeDefault
+    retain:
+      weekly: 4
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/volsync.backube/replicationsource_v1alpha1.json
+# Primary copy on nas-1 (Garage), same schedule and retention the R2 copy
+# had before 2026-11-30. The R2 ReplicationSource above is the slower
+# offsite copy.
+# The shape of kubernetes/examples/volsync-source.yaml, on the class name
+# from docs/architecture.md (csi-ceph-block). The snapshot is crash
+# consistent; RocksDB replays its WAL on restore, the same as after a power
+# loss. The mover runs in matrix, so it carries the restricted profile and
+# the label the egress policy in this directory selects.
+apiVersion: volsync.backube/v1alpha1
+kind: ReplicationSource
+metadata:
+  name: tuwunel-nas1
+spec:
+  sourcePVC: tuwunel-data
+  trigger:
+    schedule: "30 3 * * *"
+  restic:
+    copyMethod: Snapshot
+    repository: tuwunel-volsync-nas1
     pruneIntervalDays: 7
     cacheCapacity: 2Gi
     volumeSnapshotClassName: csi-ceph-block
