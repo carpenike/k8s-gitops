@@ -71,6 +71,10 @@ spec:
 #   titan.samsclub.com   Sam's Club Azure B2C token endpoint
 #                        (sync/samsclub.py).
 #   www.samsclub.com     Sam's Club orchestra GraphQL (sync/samsclub.py).
+#   www.safeway.com      Safeway's own site backend, /order-account/api/instore
+#                        (sync/safeway.py). The only Safeway host the code
+#                        calls; no Okta host, since the session is not
+#                        refreshed directly.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -106,6 +110,7 @@ spec:
         - matchName: ecom-api.costco.com
         - matchName: titan.samsclub.com
         - matchName: www.samsclub.com
+        - matchName: www.safeway.com
       toPorts:
         - ports:
             - port: "443"
@@ -189,6 +194,7 @@ spec:
         - matchName: ecom-api.costco.com
         - matchName: titan.samsclub.com
         - matchName: www.samsclub.com
+        - matchName: www.safeway.com
       toPorts:
         - ports:
             - port: "443"

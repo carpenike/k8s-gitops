@@ -36,15 +36,14 @@ spec:
           app:
             image: &image
               # Built by carpenike/lading .github/workflows/image.yml from main
-              # (302cc78, carpenike/lading #10: the Costco B2C policy travels in
-              # the token file, so a re-seed carries it instead of needing a
-              # code change). Every container here uses this image.
+              # (29b7f04, carpenike/lading #11, 0.6.0: Safeway in-store
+              # receipts, migration 0007). Every container here uses this image.
               #
               # Renovate does NOT bump this: its self-built-images group
               # follows a floating tag, and this pins the immutable sha- one,
               # so it is bumped by hand on every lading release.
               repository: ghcr.io/carpenike/lading
-              tag: sha-302cc78aec7bd7ddd288a44658d3a3428dbc4b41@sha256:71ece66a8520ac650daf88c8a206f2d5308b334b938987c22dbe4d41f31fe5e4
+              tag: sha-29b7f04606d2fc9762fabd349e56983ee2d82c11@sha256:dfd96810824a1543b8a7640f71e2ddfe4bef90a4b0fa3cd0bbd3965d9265e676
             # The image's default command is the health server.
             env:
               # Forge's services.lading.settings (LADING_<NAME>). The module
@@ -66,6 +65,8 @@ spec:
               LADING_KNOWN_ACCOUNTS: '["ryan","steffi"]'
               LADING_COSTCO_ACCOUNTS: '["ryan","steffi"]'
               LADING_SAMSCLUB_ACCOUNTS: '["ryan"]'
+              # One shared household account, under the ryan label.
+              LADING_SAFEWAY_ACCOUNTS: '["ryan"]'
             envFrom:
               - secretRef:
                   name: lading-health
@@ -184,6 +185,15 @@ spec:
                   install -m 0600 /seed/samsclub_tokens "$live"
                   echo "seeded Sam's Club token for ryan (first run only)"
                 fi
+                # Safeway: a cookie jar, not a token, but the same rule. The
+                # sync rewrites it from every Set-Cookie, so the seed is
+                # stale after the first run and copying it again would
+                # replace a live session with an older one.
+                live=/var/lib/lading/safeway-session.json
+                if [ ! -e "$live" ]; then
+                  install -m 0600 /seed/safeway_session "$live"
+                  echo "seeded Safeway session for ryan (first run only)"
+                fi
             securityContext: *containerSecurity
             resources: *initResources
         containers:
@@ -221,6 +231,7 @@ spec:
               LADING_ACCOUNT: ryan
               LADING_COSTCO_ENABLED: "true"
               LADING_SAMSCLUB_ENABLED: "true"
+              LADING_SAFEWAY_ENABLED: "true"
               # The volume root is Forge's /var/lib/lading/ryan. The library
               # writes its cookie jar, config and scratch dir under here, and
               # HOME points here too (as in the image).
@@ -292,8 +303,10 @@ spec:
       # Evening receipts-only runs (Ryan, 2026-11-27): Costco and Sam's Club
       # again at about 18:00, so a warehouse trip or a same-day delivery is in
       # lading (and grocy_preview_receipt_import) that evening instead of
-      # the next morning. `lading-sync --source costco|samsclub` uses only
-      # the store's own rotating token and performs NO amazon.com login, so
+      # the next morning. Safeway joined 2026-11-30 (lading 0.6.0); two
+      # requests a day also keep its session in use. `lading-sync --source
+      # costco|samsclub|safeway` uses only the store's own token or session
+      # and performs NO amazon.com login, so
       # these pods get no Amazon credential at all: Secret lading-receipts
       # holds the owner DSN only, and their network policies leave
       # www.amazon.com out. Same state volume as the morning run (the token
@@ -344,7 +357,8 @@ spec:
               LADING_ACCOUNT: ryan
               LADING_COSTCO_ENABLED: "true"
               LADING_SAMSCLUB_ENABLED: "true"
-              RECEIPT_SOURCES: costco samsclub
+              LADING_SAFEWAY_ENABLED: "true"
+              RECEIPT_SOURCES: costco samsclub safeway
               LADING_STATE_DIR: /var/lib/lading
               HOME: /var/lib/lading
             envFrom:

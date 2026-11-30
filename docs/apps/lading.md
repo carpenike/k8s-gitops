@@ -1,9 +1,10 @@
 # lading
 
-Amazon, Costco and Sam's Club order sync (carpenike/lading, a private
+Amazon, Costco, Sam's Club and Safeway order sync (carpenike/lading, a private
 repo). It replaces Forge's `hosts/forge/services/lading.nix` in
 carpenike/nix-config. The `amazon_*` tools that read the store are in
-homelab-mcp, through `lading_reader` ([homelab-mcp.md](homelab-mcp.md)).
+homelab-mcp, through `lading_reader` ([homelab-mcp.md](homelab-mcp.md)), as
+do `costco_*`, `samsclub_*` and `safeway_*`.
 
 Each sync pod holds one Amazon username, password and TOTP seed. That
 credential can place orders and change shipping addresses.
@@ -12,28 +13,29 @@ credential can place orders and change shipping addresses.
 
 Namespace `lading`, chart `app-template` 5.3.0, image
 `ghcr.io/carpenike/lading`, pinned by tag and digest to lading main
-`d73fae0` (#9).
+`29b7f04` (#11, 0.6.0).
 
 | Controller | Kind | Schedule (`America/New_York`) | Secret | State volume |
 | --- | --- | --- | --- | --- |
 | `lading` | Deployment, 1 replica | always on, `/healthz` on 9230 | `lading-health`: reader DSN only | none |
 | `sync-ryan` | CronJob | `20 4 * * *` (module default 04:20) | `lading-ryan`, seeds `lading-ryan-seeds` | `lading-ryan-state` |
 | `sync-steffi` | CronJob | `40 5 * * *` (Forge `05:40`) | `lading-steffi`, seed `lading-steffi-seeds` | `lading-steffi-state` |
-| `receipts-ryan` | CronJob | `0 18 * * *`, Costco and Sam's Club only | `lading-receipts` (owner DSN only) | `lading-ryan-state` |
+| `receipts-ryan` | CronJob | `0 18 * * *`, Costco, Sam's Club and Safeway only | `lading-receipts` (owner DSN only) | `lading-ryan-state` |
 | `receipts-steffi` | CronJob | `30 18 * * *`, Costco only | `lading-receipts` (owner DSN only) | `lading-steffi-state` |
 
 - Each CronJob runs `lading-migrate`, then `lading-sync`, with
-  `LADING_ACCOUNT` set to its account. Ryan has Costco and Sam's Club on
-  (`LADING_COSTCO_ENABLED`, `LADING_SAMSCLUB_ENABLED`). Steffi has Costco
-  only. The health server gets what the module derives:
+  `LADING_ACCOUNT` set to its account. Ryan has Costco, Sam's Club and Safeway
+  on (`LADING_COSTCO_ENABLED`, `LADING_SAMSCLUB_ENABLED`,
+  `LADING_SAFEWAY_ENABLED`). Safeway is the household's one shared account,
+  synced under the ryan label. Steffi has Costco only. The health server gets what the module derives:
   `LADING_KNOWN_ACCOUNTS=["ryan","steffi"]`,
   `LADING_COSTCO_ACCOUNTS=["ryan","steffi"]`,
-  `LADING_SAMSCLUB_ACCOUNTS=["ryan"]`.
+  `LADING_SAMSCLUB_ACCOUNTS=["ryan"]`, `LADING_SAFEWAY_ACCOUNTS=["ryan"]`.
 - The `receipts-*` CronJobs (Ryan, 2026-11-27) run `lading-sync --source
-  costco` (and `--source samsclub` for ryan) in the evening, after up to 30
+  costco` (and `--source samsclub` and `--source safeway` for ryan) in the evening, after up to 30
   minutes of jitter, so same-day warehouse trips and deliveries arrive before
-  the next morning. Those sources use each store's own rotating token from
-  the account's state volume and perform no amazon.com login, so these pods
+  the next morning. Those sources use each store's own rotating token (or, for
+  Safeway, the signed-in session) from the account's state volume and perform no amazon.com login, so these pods
   hold no Amazon credential (Secret `lading-receipts` is the owner DSN only)
   and their network policies leave `www.amazon.com` out. `lading-sync`
   applies migrations itself. They share the state volume with the morning
@@ -53,7 +55,8 @@ Namespace `lading`, chart `app-template` 5.3.0, image
 - One PVC per account (ceph-block, RWO, 1Gi), mounted at `/var/lib/lading`
   with `LADING_STATE_DIR` and `HOME` there. It holds the Amazon cookie jar
   `amazon.cookies.json` (a live session), the rotating
-  `costco-tokens.json` and `samsclub-tokens.json` (0600), and the
+  `costco-tokens.json` and `samsclub-tokens.json`, the Safeway cookie jar
+  `safeway-session.json` (0600, a live session), and the
   amazon-orders config and output dir. Accounts never share a volume. An
   init container sets each volume root to `65532:65532` mode 0700 on every
   run, as Forge's dataset and `StateDirectoryMode`. There is no `fsGroup`,
@@ -71,6 +74,13 @@ the account has, `[ -e <live file> ]`, and only if absent
 live token. The refresh tokens rotate on every redemption, so restoring a
 spent seed over a live token breaks the next refresh with `invalid_grant`.
 
+Ryan's seed Secret also carries `safeway_session`, installed as
+`safeway-session.json` by the same rule. It is a cookie jar, not a token:
+lading rewrites it from every response's Set-Cookie, because Safeway's Okta
+client is confidential and the session cannot be refreshed directly. How long
+it lives is being measured. When it ends, the run fails with a re-seed hint
+(HTTP 401/403, or a 200 that is not JSON).
+
 The seed Secret is mounted in the seed container only, mode 0444 because a
 Secret volume is root-owned and there is no `fsGroup`.
 
@@ -78,6 +88,15 @@ Re-seeding: put the new blob in the 1Password field, wait for the
 ExternalSecret refresh (or force-sync it,
 [external-secrets.md](../platform/external-secrets.md)), delete the live file on that
 account's volume, then run the job.
+
+Re-seeding Safeway needs a sign-in, which is a one-time code to Steffi's
+phone. Sign in at safeway.com in a browser, then follow
+`scripts/safeway-probe.py --capture-list` in carpenike/lading (DevTools
+"Copy as cURL" of the In-store list request). Then run
+`op item edit lading-ryan "safeway_session[password]=$(cat safeway-session.json)"`
+and do the steps above with `safeway-session.json`. Do not keep running the
+probe's `--check` against a session the cluster also uses: both copies roll
+it forward, and they can end each other.
 
 ## Network
 
@@ -92,6 +111,7 @@ DNS and `postgres17:5432`. The sync pods accept nothing. They reach DNS,
 | `ecom-api.costco.com` | Costco receipts GraphQL | ryan, steffi |
 | `titan.samsclub.com` | Sam's Club Azure B2C token endpoint (`sync/samsclub.py`) | ryan |
 | `www.samsclub.com` | Sam's Club orchestra GraphQL | ryan |
+| `www.safeway.com` | Safeway's site backend, `/order-account/api/instore` (`sync/safeway.py`) | ryan |
 
 Captcha image hosts are not allowed. lading never uses a solver, so a
 captcha fails the run either way.
@@ -107,6 +127,7 @@ Vault `k8s-secrets`:
 | `lading-ryan` | `amazon_otp_secret_key` | `lading/ryan/amazon_otp_secret_key` (base32, spaces fine) |
 | `lading-ryan` | `costco_tokens` | `lading/ryan/costco_tokens` (seed JSON) |
 | `lading-ryan` | `samsclub_tokens` | `lading/ryan/samsclub_tokens` (seed JSON) |
+| `lading-ryan` | `safeway_session` | none: new in k8s (seed, the probe's session file) |
 | `lading-steffi` (new) | `amazon_username` | `lading/steffi/amazon_username` |
 | `lading-steffi` | `amazon_password` | `lading/steffi/amazon_password` |
 | `lading-steffi` | `amazon_otp_secret_key` | `lading/steffi/amazon_otp_secret_key` |
@@ -131,7 +152,7 @@ rules use kube-state-metrics, per CronJob (one per account):
 | `LadingSyncStale` | No successful run for 36h (`stale_after_hours`), or none ever on a CronJob older than that |
 
 These see the Job's exit status only. Per-source freshness within a run
-(Amazon, Costco, Sam's Club) is on `/healthz`, which nothing scrapes yet.
+(Amazon, Costco, Sam's Club, Safeway) is on `/healthz`, which nothing scrapes yet.
 Until the cutover the sync CronJobs are suspended, so `LadingSyncStale` fires
 36 hours after merge: merge this at the cutover (docs/history/forge-cutover.md).
 
