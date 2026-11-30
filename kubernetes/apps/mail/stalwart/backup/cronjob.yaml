@@ -8,6 +8,14 @@
 # before the last run. Blobs Stalwart later purged stay in R2 as unreferenced
 # objects; that costs storage, not correctness. Hourly keeps the window of
 # blobs that exist only on Ceph to one hour.
+#
+# --size-only: rclone otherwise reads each object's modtime from S3
+# metadata, which is one HEAD request per object on each side, every run.
+# With ~330k blobs that was ~8M R2 Class B operations a day, billed past the
+# 10M/month free tier. Blob keys are content hashes and never rewritten, so
+# a key with the same size on both sides is the same blob. A run is then
+# only the two bucket listings (Class A, ~1 call per 1000 objects) plus
+# PUTs for new blobs.
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -44,6 +52,7 @@ spec:
                 - ceph:stalwart-blobs
                 - r2:$(R2_BUCKET)/stalwart/blobs
                 - --fast-list
+                - --size-only
                 - --transfers=8
                 - --checkers=16
                 # The token is scoped to one bucket and cannot create or
