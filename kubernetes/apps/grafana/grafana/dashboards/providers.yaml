@@ -33,3 +33,17 @@ providers:
     updateIntervalSeconds: 60
     options:
       path: /var/lib/grafana-dashboards/whiskey-whiskey-whiskey
+  # TeslaMate's upstream dashboards (docs/apps/teslamate.md). Forge's
+  # provider name and folder (modules/nixos/services/teslamate,
+  # grafanaIntegration), with upstream's Internal and Reports boards in the
+  # same folder as Forge had them. Dashboard UIDs are upstream's, which the
+  # boards use to link to each other.
+  - name: TeslaMate Dashboards
+    folder: TeslaMate
+    orgId: 1
+    type: file
+    disableDeletion: false
+    editable: true
+    updateIntervalSeconds: 60
+    options:
+      path: /var/lib/grafana-dashboards/teslamate

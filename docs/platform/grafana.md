@@ -80,18 +80,17 @@ resolves unchanged.
 | Prometheus (k8s) | `k8s-prometheus` | `http://kube-prometheus-stack-prometheus.observability.svc.cluster.local:9090` | This cluster's Prometheus. New; no Forge dashboard uses it |
 | Schoolhouse | `schoolhouse` | `postgres17-rw.cnpg-system.svc.cluster.local:5432`, db `schoolhouse`, user `schoolhouse_grafana`, `sslmode=require` | [postgres17.md](postgres17.md) |
 | Household Finance | `household-finance` | same host, db `homelab_finance`, user `homelab_finance_grafana`, `sslmode=require` | [postgres17.md](postgres17.md) |
+| TeslaMate | `TeslaMate` | same host, db `teslamate`, user `teslamate_grafana`, `sslmode=require` | Forge's name and uid. Its own Secret `grafana-datasource-teslamate`, projected into the same directory as optional ([teslamate.md](../apps/teslamate.md)) |
 
 Forge's `auto-*` UIDs come from its module: a datasource without a `uid`
 gets `auto-<key>`, and the keys are `prometheus-auto` and `loki-auto`.
 
 Forge also provisions datasources this cluster does not: `Alertmanager`
-(uid `alertmanager`, Forge's loopback Alertmanager), `TeslaMate` (uid
-`TeslaMate`) and `Tracearr` (uid `postgres-tracearr-1`), both on Forge's
-local PostgreSQL at `127.0.0.1`. Their rows come across in `grafana.db`
-and fail to connect. TeslaMate's provisioned dashboards (provider
-`TeslaMate Dashboards`) are not provisioned here, and Grafana removes a
-provider's dashboards once the provider is gone. Keeping them needs
-TeslaMate's database reachable from the cluster first.
+(uid `alertmanager`, Forge's loopback Alertmanager) and `Tracearr` (uid
+`postgres-tracearr-1`, on Forge's local PostgreSQL at `127.0.0.1`). Their
+rows come across in `grafana.db` and fail to connect. `TeslaMate` (uid
+`TeslaMate`) came across the same way; the provisioned one above replaces
+that row once TeslaMate's database is in postgres17.
 
 ### Dashboards
 
@@ -104,9 +103,12 @@ rescanned every 60 seconds, as on Forge; the JSON here is the source.
 | `Household Finance` | `overview.json`, `cashflow-categories.json`, `debt-projects.json`, `data-health.json` | `hosts/forge/services/household-finance-dashboards.nix` |
 | `Schoolhouse` | `sync-health.json`, `review-queue.json`, `grades.json`, `work.json` | `hosts/forge/services/schoolhouse-dashboards.nix` |
 | `Operation W.W.W.`, folder `Applications` | `whiskey-audience.json`, `whiskey-faro-rum.json` | `hosts/forge/infrastructure/observability/dashboards` |
+| `TeslaMate Dashboards`, folder `TeslaMate` | the 24 files in `teslamate/` | None: upstream TeslaMate v4.4.0 `grafana/dashboards`, as Forge's module fetched them |
 
 The JSON was rendered from those Nix files. A later change there has to be
-rendered and copied here.
+rendered and copied here. TeslaMate's are upstream's, unchanged, and move
+with the image ([teslamate.md](../apps/teslamate.md#upgrades)); two
+ConfigMaps, projected into one directory.
 
 ### OnCall
 
@@ -200,7 +202,7 @@ stay closed. Narrow it once the channels in use are known.
 
 1Password vault `k8s-secrets`. Field names are Forge's sops keys.
 
-Item `grafana-forge`, not `grafana`: vault `k8s-secrets` already has an unrelated `grafana` item from the v1 cluster (`GF_DATABASE_*`, `admin_password`), which nothing here reads. Grafana's SQL datasources read only `schoolhouse` and `homelab_finance` (`schoolhouse/grafana_password`, `homelab-finance/grafana_db_password`); no dashboard reads `lading` or `finances_context`, and OnCall uses SQLite, not Postgres.
+Item `grafana-forge`, not `grafana`: vault `k8s-secrets` already has an unrelated `grafana` item from the v1 cluster (`GF_DATABASE_*`, `admin_password`), which nothing here reads. Grafana's SQL datasources read only `schoolhouse`, `homelab_finance` and `teslamate` (`schoolhouse/grafana_password`, `homelab-finance/grafana_db_password`, `teslamate/grafana_password`); no dashboard reads `lading` or `finances_context`, and OnCall uses SQLite, not Postgres.
 
 | Item | Field | Value | Read by |
 | --- | --- | --- | --- |
@@ -210,6 +212,7 @@ Item `grafana-forge`, not `grafana`: vault `k8s-secrets` already has an unrelate
 | `grafana-oncall` | `metrics_secret` | Forge's sops `grafana-oncall/metrics_secret` | OnCall, the ServiceMonitor |
 | `schoolhouse` | `grafana_password` | [postgres17.md](postgres17.md) | Grafana datasource |
 | `homelab-finance` | `grafana_db_password` | [postgres17.md](postgres17.md) | Grafana datasource |
+| `teslamate` | `grafana_password` | [teslamate.md](../apps/teslamate.md) | Grafana datasource |
 | `volsync-r2-template` | existing | Repositories `grafana-data` and `grafana-oncall-data` | VolSync |
 
 `grafana-oncall/alertmanager-webhook-url` stays in Forge's sops: Forge's

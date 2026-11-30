@@ -1,6 +1,6 @@
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
-# In: MQTT 1883 from this namespace's apps and from Scrypted; from Forge
+# In: MQTT 1883 from this namespace's apps, Scrypted and TeslaMate; from Forge
 # through the emqx-forge LoadBalancer (seen as world, or as a node when the
 # LoadBalancer path SNATs); the dashboard 18083 from envoy-internal only.
 # Out: DNS only. The broker opens no connections of its own.
@@ -26,6 +26,9 @@ spec:
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: scrypted
             app.kubernetes.io/name: scrypted
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: teslamate
+            app.kubernetes.io/name: teslamate
       toPorts:
         - ports:
             - port: "1883"

@@ -190,6 +190,24 @@ spec:
         comment: Home Assistant recorder (home-automation; owner of home_assistant)
         passwordSecret:
           name: home-assistant-recorder-db
+      # TeslaMate (namespace teslamate, docs/apps/teslamate.md): the app's
+      # login owns the database; teslamate_grafana is Grafana's read-only
+      # datasource user, granted SELECT on schema public by the owner at
+      # restore time (never on schema private, which holds the encrypted
+      # Tesla API tokens). Item teslamate, fields db_password and
+      # grafana_password.
+      - name: teslamate
+        ensure: present
+        login: true
+        comment: TeslaMate (teslamate; owner of teslamate)
+        passwordSecret:
+          name: teslamate-db
+      - name: teslamate_grafana
+        ensure: present
+        login: true
+        comment: Grafana TeslaMate datasource (read only)
+        passwordSecret:
+          name: teslamate-grafana-db
       # Stemma (namespace stemma, docs/apps/stemma.md). stemma_migrator owns
       # the database and runs the migrations; the app never connects as it.
       # One login role per tier, NOINHERIT. Row-level security enforces the
@@ -476,3 +494,33 @@ spec:
       ensure: present
     - name: fuzzystrmatch
       ensure: present
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/postgresql.cnpg.io/database_v1.json
+# TeslaMate (namespace teslamate, docs/apps/teslamate.md): years of drives,
+# charges and positions, restored from Forge's teslamate database at
+# cutover. Same database and role names as Forge. TeslaMate needs cube and
+# earthdistance in public (its migrations create them WITH SCHEMA public, and
+# the geofence index calls earth_box(ll_to_earth(...))). The operator
+# creates them as superuser, cube first because earthdistance requires it;
+# the restore leaves them out (pg_dump --exclude-extension), so the dump's
+# CREATE/COMMENT ON EXTENSION never runs as the non-superuser owner.
+# PostgreSQL 17 ships earthdistance 1.2, whose SQL-standard function bodies
+# need no search_path, so the index restores under pg_restore's empty one.
+# Forge also created pgcrypto; TeslaMate uses nothing from it.
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: teslamate
+spec:
+  cluster:
+    name: postgres17
+  name: teslamate
+  owner: teslamate
+  databaseReclaimPolicy: retain
+  extensions:
+    - name: cube
+      ensure: present
+      schema: public
+    - name: earthdistance
+      ensure: present
+      schema: public

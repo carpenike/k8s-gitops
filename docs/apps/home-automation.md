@@ -39,7 +39,9 @@ retained set.
   still on Forge through it, including the cluster Scrypted's
   `mqtt-forward` sidecar, which dials Forge. Point that sidecar at
   `emqx.home-automation.svc:1883` later, and delete `emqx-forge` when the
-  last Forge client moves.
+  last Forge client moves. TeslaMate connects to `emqx` directly once it
+  moves ([teslamate.md](teslamate.md)); its namespace is in the broker's
+  policy.
 - **zigbee2mqtt** reaches the coordinator at `10.30.100.183:6638` from
   `eth0`, routed, as Forge did.
 - **Z-Wave JS UI** runs on the sled with the stick (NFD label

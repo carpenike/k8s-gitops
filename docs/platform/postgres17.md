@@ -3,7 +3,8 @@
 Cluster `postgres17` in `cnpg-system` is the shared PostgreSQL 17 database:
 LiteLLM's `litellm` ([litellm.md](../apps/litellm.md)), Hindsight's `hindsight`
 ([hermes-memory.md](../apps/hermes-memory.md)), Stalwart's `stalwart`
-([mail.md](../apps/mail.md)). Losing it loses bot memory and the
+([mail.md](../apps/mail.md)), TeslaMate's `teslamate`
+([teslamate.md](../apps/teslamate.md)). Losing it loses bot memory and the
 proxy's keys and spend.
 
 ## postgres17 backup and restore
@@ -421,3 +422,19 @@ password per role, in fields `migrator_password`, `public_password`,
 `household_password`, `family_password`, `owner_password`,
 `worker_password`, `research_password` and `auth_password`. Namespace
 `stemma` reads the same fields for its DSNs.
+
+## TeslaMate
+
+Database `teslamate` holds the car's drive, charge and position history,
+restored from Forge at the cutover ([teslamate.md](../apps/teslamate.md)).
+Owner `teslamate` (the app); `teslamate_grafana` reads schema `public` only,
+granted by the owner after the restore, with
+`default_transaction_read_only` on. Schema `private` holds the Tesla API
+tokens, encrypted with TeslaMate's `ENCRYPTION_KEY`. The Database object
+creates `cube` and `earthdistance` in `public`; the restore leaves them out
+of the dump.
+
+1Password item `teslamate` in vault `k8s-secrets`: `db_password`
+(`teslamate`) and `grafana_password` (`teslamate_grafana`), new values.
+Namespace `teslamate` and Grafana's TeslaMate datasource read the same
+fields.
