@@ -16,5 +16,6 @@ resources:
   - ./sam-tracker-app-k8s
   - ./schoolhouse-k8s
   - ./schoolhouse-k8s-build
+  - ./stemma-k8s
   - ./va-acr-app-k8s
   - ./whiskey-k8s
