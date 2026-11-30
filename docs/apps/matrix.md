@@ -1,6 +1,6 @@
 # Matrix
 
-Tuwunel v1.9.4 in namespace `matrix`, for Hermes bot accounts and family
+Tuwunel v2.1.0 in namespace `matrix`, for Hermes bot accounts and family
 accounts. ADR 0010. Server name `ryanholt.net`, so user IDs are
 `@ryan:ryanholt.net` and bot names like `@chief:ryanholt.net`. The server name
 cannot change without wiping the database.
