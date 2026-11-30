@@ -27,6 +27,7 @@ detail. `AGENTS.md` at the repo root is the instruction file for agents.
 | [sops.md](platform/sops.md) | YubiKey decryption, and the age key Flux uses |
 | [tailscale.md](platform/tailscale.md) | Tailscale operator and the `home` subnet router to `envoy-internal`: tailnet policy, OAuth client, Grok Bot |
 | [multus.md](platform/multus.md) | Multus in front of Cilium, and the `vlan30` attachment |
+| [backups.md](platform/backups.md) | Where off-chassis backups go: Garage on nas-1 first, a slower copy in R2 |
 | [postgres17.md](platform/postgres17.md) | Shared Postgres: backups to Ceph and R2, alerts, and the restore drill |
 | [grafana.md](platform/grafana.md) | Grafana and Grafana OnCall: datasources, plugins, secrets |
 | [actions-runners.md](platform/actions-runners.md) | Self-hosted Actions runners for private repos, and the GitHub App |
