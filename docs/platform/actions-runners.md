@@ -22,6 +22,7 @@ and `gha-runner-scale-set`, both tag `0.15.1`.
 | Scale set | HelmRelease `network-config-k8s` | Repo `https://github.com/carpenike/network-config`. `runs-on` name `network-config-k8s`. Runner `250m` / `512Mi` up to `1` CPU / `2Gi` |
 | Scale set | HelmRelease `schoolhouse-k8s` | Repo `https://github.com/carpenike/schoolhouse`. `runs-on` name `schoolhouse-k8s`. Shared limits |
 | Scale set | HelmRelease `whiskey-k8s` | Repo `https://github.com/carpenike/whiskey-whiskey-whiskey`. `runs-on` name `whiskey-k8s`. Runner `1` CPU / `2Gi` up to `4` CPU / `8Gi` |
+| Scale set | HelmRelease `stemma-k8s` | Repo `https://github.com/carpenike/stemma`. `runs-on` name `stemma-k8s`. dind for its `postgres:16` service container. Same limits as `sam-tracker` |
 | Secret | ExternalSecret `actions-runner-controller` | One GitHub App credential, read by every scale set |
 
 Runners are ephemeral. A pod takes one job and is deleted. That is the
@@ -80,10 +81,11 @@ the LAN, add a narrow rule to this policy for that address and port.
 
 ## Container mode
 
-`containerMode.type` is `dind` on `sam-tracker` and `sam-tracker-app`.
+`containerMode.type` is `dind` on `sam-tracker`, `sam-tracker-app` and `stemma-k8s`.
 `sam-tracker` `.github/workflows/tests.yml` starts a `postgres:17` service container,
 and that needs a Docker daemon in the runner pod. `sam-tracker-app` uses
-the same mode. The chart adds a privileged `docker:dind` sidecar
+the same mode. `stemma` `.github/workflows/ci.yml` starts a `postgres:16`
+service container the same way. The chart adds a privileged `docker:dind` sidecar
 (on Kubernetes 1.29 and newer it is an init container with
 `restartPolicy: Always`) and sets `DOCKER_HOST` on the runner. The
 runner image stays `ghcr.io/actions/actions-runner:2.338.2`.
