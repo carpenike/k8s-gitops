@@ -80,9 +80,10 @@ spec:
               # Built by carpenike/mcp .github/workflows/image.yml from main
               # 05d9f6c, 0.96.0: carpenike/mcp#230, read-only walmart_* tools
               # over lading's Walmart tables; also carries a95e73e 0.95.0
-              # (#229), read-only safeway_* tools. Both are inert here: their
-              # categories are not in HOMELAB_MCP_TOOL_CATEGORIES, and lading
-              # has not shipped migrations 0007/0008 to this cluster yet.
+              # (#229), read-only safeway_* tools. Both categories are in
+              # HOMELAB_MCP_TOOL_CATEGORIES since 2026-11-30; until lading
+              # 0.7.0 (migrations 0007/0008) runs here they answer
+              # safeway_not_migrated / walmart_not_migrated.
               # Digest from the image workflow run 46341151288 push log.
               # 1d7c17b, 0.94.0: carpenike/mcp#224, the finance policy store
               # (finance_policy/, the homelab-finance-policy CLI and the policy
@@ -350,7 +351,8 @@ spec:
                 ["mfp", "cooklang", "ha", "grocy", "paperless", "arcraiders",
                 "gatus", "fidelity", "finances", "finances_docs", "finances_loans",
                 "finances_policy", "finances_sentinel", "money", "school", "school_today",
-                "amazon", "costco", "samsclub", "withings", "vault", "openproject",
+                "amazon", "costco", "samsclub", "safeway", "walmart", "withings", "vault",
+                "openproject",
                 "messaging", "replog", "email", "icloud", "nyt", "meals"]
               HOMELAB_MCP_COOKLANG_BASE_URL: https://cook.${SECRET_DOMAIN}
               HOMELAB_MCP_FEDERATION_BASE_URL: https://fedcook.${SECRET_DOMAIN}
@@ -697,6 +699,9 @@ spec:
               # connector. Shared Grocy key, as this view is not per_user.
               # Costco and Sam's Club receipt reads too (Ryan, 2026-11-27), the
               # same read-only lading tools /mcp/household has.
+              # Safeway and Walmart receipt reads too (Ryan, 2026-11-30), on
+              # both this view and /mcp/household, so Steffi gets them. Read
+              # only; Safeway is the one login she and Ryan share.
               # Grocy stock reads (Ryan, 2026-11-27, for meal-prep deltas):
               # find_products, product_card, stock_by_location, attention,
               # staples_due, consumption_history, convert_units and health.
@@ -866,6 +871,12 @@ spec:
                  "samsclub_get_receipt", "samsclub_get_sync_status",
                  "samsclub_list_receipts", "samsclub_match_charges",
                  "samsclub_search_items",
+                 "safeway_get_receipt", "safeway_get_sync_status",
+                 "safeway_list_receipts", "safeway_match_charges",
+                 "safeway_search_items",
+                 "walmart_get_receipt", "walmart_get_sync_status",
+                 "walmart_list_receipts", "walmart_match_charges",
+                 "walmart_search_items",
                  "mfp_auth_status", "mfp_get_day", "mfp_get_range", "mfp_audit",
                  "mfp_get_food", "mfp_search_food", "mfp_list_recipes", "mfp_get_recipe",
                  "mfp_preview_log_entry", "mfp_log_entry", "mfp_preview_delete_entry",
@@ -967,7 +978,13 @@ spec:
                  "costco_match_charges", "costco_price_history", "costco_search_items",
                  "samsclub_get_receipt", "samsclub_get_sync_status",
                  "samsclub_list_receipts", "samsclub_match_charges",
-                 "samsclub_search_items", "fidelity_positions", "fidelity_summary",
+                 "samsclub_search_items",
+                 "safeway_get_receipt", "safeway_get_sync_status",
+                 "safeway_list_receipts", "safeway_match_charges",
+                 "safeway_search_items",
+                 "walmart_get_receipt", "walmart_get_sync_status",
+                 "walmart_list_receipts", "walmart_match_charges",
+                 "walmart_search_items", "fidelity_positions", "fidelity_summary",
                  "paperless_get", "paperless_link", "paperless_search"],
                  "read_scope": "household.read",
                  "write_scope": "household.write",
