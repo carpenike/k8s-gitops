@@ -23,6 +23,7 @@ and `gha-runner-scale-set`, both tag `0.15.1`.
 | Scale set | HelmRelease `schoolhouse-k8s` | Repo `https://github.com/carpenike/schoolhouse`. `runs-on` name `schoolhouse-k8s`. Shared limits |
 | Scale set | HelmRelease `whiskey-k8s` | Repo `https://github.com/carpenike/whiskey-whiskey-whiskey`. `runs-on` name `whiskey-k8s`. Runner `1` CPU / `2Gi` up to `4` CPU / `8Gi` |
 | Scale set | HelmRelease `stemma-k8s` | Repo `https://github.com/carpenike/stemma`. `runs-on` name `stemma-k8s`. dind for its `postgres:16` service container. Same limits as `sam-tracker` |
+| Scale set | HelmRelease `stemma-k8s-build` | Repo `https://github.com/carpenike/stemma`. `runs-on` name `stemma-k8s-build`. The image build (`.github/workflows/image.yml`). Same Kata VM pods and limits as `mcp-k8s-build` |
 | Secret | ExternalSecret `actions-runner-controller` | One GitHub App credential, read by every scale set |
 
 Runners are ephemeral. A pod takes one job and is deleted. That is the
