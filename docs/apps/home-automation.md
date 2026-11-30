@@ -5,6 +5,9 @@ ADR 0018. Namespace `home-automation`. Every controller ships at
 `replicas: 0`; each cutover below sets one to 1 in its own pull request.
 Until then Forge serves all four.
 
+The ESPHome dashboard shares the namespace and has its own guide and
+cutover: [esphome.md](esphome.md).
+
 | App | Image | Volume | Route (`envoy-internal`) | Login |
 | --- | --- | --- | --- | --- |
 | EMQX | `emqx/emqx` 6.3.3 | `emqx-data` 2Gi | `emqx.${SECRET_DOMAIN}` (dashboard) | EMQX's own (label `app`) |

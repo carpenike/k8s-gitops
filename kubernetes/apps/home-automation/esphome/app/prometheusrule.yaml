@@ -1,0 +1,34 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/monitoring.coreos.com/prometheusrule_v1.json
+# ESPHome has no /metrics. This is kube-state-metrics: the Deployment is
+# meant to run and no pod is ready. Forge's equivalent was
+# esphome-service-down on podman-esphome. Device health stays with Forge's
+# esphome-fleet-metrics collector and its Gatus checks.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: esphome
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: esphome
+      rules:
+        - alert: ESPHomeDown
+          expr: |
+            kube_deployment_status_replicas_available{namespace="home-automation",deployment="esphome"} == 0
+            unless on()
+            (
+              kube_deployment_spec_replicas{namespace="home-automation",deployment="esphome"} == 0
+            )
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: ESPHome dashboard has no ready pod
+            description: >-
+              The esphome Deployment is supposed to run and has had no ready
+              pod for 15 minutes. Device YAML edits and OTA builds at
+              esphome.<domain> are unavailable, and Forge's fleet collector
+              cannot read /devices. Devices keep talking to Home Assistant
+              over the native API (docs/apps/esphome.md).
