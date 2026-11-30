@@ -1,0 +1,68 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/volsync.backube/replicationsource_v1alpha1.json
+# Offsite copy in Cloudflare R2, daily at 04:25 UTC. The primary copy is the
+# -nas1 ReplicationSource on nas-1.
+# Music Assistant's /data: settings.json (providers, players, encrypted
+# provider credentials), the library database and the artwork cache.
+# Forge's objective was a daily RPO; nas-1 gets every 6 hours.
+apiVersion: volsync.backube/v1alpha1
+kind: ReplicationSource
+metadata:
+  name: music-assistant
+spec:
+  sourcePVC: music-assistant-data
+  trigger:
+    schedule: "25 4 * * *"
+  restic:
+    copyMethod: Snapshot
+    repository: music-assistant-volsync
+    pruneIntervalDays: 7
+    cacheCapacity: 1Gi
+    volumeSnapshotClassName: csi-ceph-block
+    storageClassName: ceph-block
+    moverPodLabels:
+      app.kubernetes.io/name: music-assistant-volsync
+    moverSecurityContext:
+      runAsNonRoot: true
+      runAsUser: 568
+      runAsGroup: 568
+      fsGroup: 568
+      seccompProfile:
+        type: RuntimeDefault
+    retain:
+      daily: 7
+      weekly: 4
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/volsync.backube/replicationsource_v1alpha1.json
+# Primary copy on nas-1 (Garage). The R2 ReplicationSource above is the
+# slower offsite copy.
+# Music Assistant's /data: settings.json (providers, players, encrypted
+# provider credentials), the library database and the artwork cache.
+# Forge's objective was a daily RPO; nas-1 gets every 6 hours.
+apiVersion: volsync.backube/v1alpha1
+kind: ReplicationSource
+metadata:
+  name: music-assistant-nas1
+spec:
+  sourcePVC: music-assistant-data
+  trigger:
+    schedule: "25 */6 * * *"
+  restic:
+    copyMethod: Snapshot
+    repository: music-assistant-volsync-nas1
+    pruneIntervalDays: 7
+    cacheCapacity: 1Gi
+    volumeSnapshotClassName: csi-ceph-block
+    storageClassName: ceph-block
+    moverPodLabels:
+      app.kubernetes.io/name: music-assistant-volsync
+    moverSecurityContext:
+      runAsNonRoot: true
+      runAsUser: 568
+      runAsGroup: 568
+      fsGroup: 568
+      seccompProfile:
+        type: RuntimeDefault
+    retain:
+      daily: 7
+      weekly: 4

@@ -6,6 +6,8 @@
 # each cutover sets one to 1 in its own PR.
 # the MQTT broker, the Zigbee and Z-Wave bridges, and Home Assistant; and the
 # ESPHome dashboard (ADR 0020, docs/apps/esphome.md). Every
+# the MQTT broker, the Zigbee and Z-Wave bridges, and Home Assistant; and
+# Music Assistant (ADR 0019, docs/apps/music-assistant.md). Every
 # controller ships at replicas 0; each cutover sets one to 1 in its own PR.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
@@ -21,3 +23,4 @@ resources:
   - ./home-assistant/ks.yaml
   - ./go2rtc/ks.yaml
   - ./esphome/ks.yaml
+  - ./music-assistant/ks.yaml
