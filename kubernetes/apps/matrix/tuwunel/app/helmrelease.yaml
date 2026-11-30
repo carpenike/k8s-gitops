@@ -95,7 +95,8 @@ spec:
     configMaps:
       config:
         data:
-          # Option names are from tuwunel-example.toml at tag v1.9.4.
+          # Option names are from tuwunel-example.toml at tag v1.9.4; v2.1.0 still
+          # accepts them as flat legacy names (docs/configuration.md).
           tuwunel.toml: |-
             [global]
             # Cannot change without wiping the database.
