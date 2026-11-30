@@ -17,5 +17,6 @@ resources:
   - ./schoolhouse-k8s
   - ./schoolhouse-k8s-build
   - ./stemma-k8s
+  - ./stemma-k8s-build
   - ./va-acr-app-k8s
   - ./whiskey-k8s
