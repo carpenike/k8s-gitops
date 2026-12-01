@@ -56,7 +56,7 @@ Flux syncs `kubernetes/apps` from this GitHub repository. The branch in
 | Website | `ryanholt.net` static site, nginx-unprivileged, external gateway (see [website.md](apps/website.md)) | 1.31.7 |
 | Camera relay | go2rtc in `home-automation` on `vlan30` `10.30.0.35`: Scrypted RTSP to WebRTC for Home Assistant's camera cards, config from an ExternalSecret, no volume; shipped at replicas 0, moving from Forge (see [go2rtc.md](apps/go2rtc.md), ADR 0021) | 1.9.14 |
 | Food inventory | Grocy, moving off Forge, SQLite on Ceph RBD, internal gateway with a per-person Pocket ID identity header, one replica. Waits for the Forge copy before it starts (see [grocy.md](apps/grocy.md)) | LinuxServer.io `v4.7.1-ls352` |
-| Car telemetry | TeslaMate, moving off Forge: database `teslamate` on `postgres17` (restored from Forge at cutover), MQTT to EMQX, internal gateway limited to Pocket ID `admins`, dashboards in Grafana; shipped at replicas 0 (see [teslamate.md](apps/teslamate.md)) | 4.4.0 |
+| Car telemetry | TeslaMate, moved off Forge: database `teslamate` on `postgres17` (restored from Forge at cutover), MQTT to EMQX, internal gateway limited to Pocket ID `admins`, dashboards in Grafana (see [teslamate.md](apps/teslamate.md)) | 4.4.0 |
 | Workout log | replog, moving off Forge, SQLite on Ceph RBD, public gateway, one replica. Merging does not move the name off Forge (see [replog.md](apps/replog.md)) | `sha-7f52207d2a05d806981852e34752b68fa43986b3` |
 | Eat On Target | Public MCP server and landing page at `eatontarget.app`, external gateway, no egress, 2 to 6 replicas (see [eat-on-target.md](apps/eat-on-target.md)) | `sha-4c70705800a410bedd5324fd88b24ffe0e7bf4aa` |
 
