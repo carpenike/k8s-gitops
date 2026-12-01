@@ -4,16 +4,15 @@
 # cluster's tailnet path is the same envoy-internal address, so the LAN can
 # reach it too (docs/apps/stemma.md).
 #
-# One login per route (docs/platform/gateway-auth.md): until Stemma's build
-# step 9 adds its own Pocket ID client, its only login is the temporary owner
-# token (a 256-bit secret), so the route is labelled app. Step 9 changes the
-# label to native. The public host and the MCP port are not routed yet.
+# One login per route (docs/platform/gateway-auth.md): Stemma has its own
+# Pocket ID client (`stemma`, Stemma build step 9), so the route is labelled
+# native. The public host and the MCP port are not routed yet.
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
   name: stemma
   labels:
-    gateway.holthome.net/auth: app
+    gateway.holthome.net/auth: native
 spec:
   hostnames:
     - stemma.${SECRET_DOMAIN}
