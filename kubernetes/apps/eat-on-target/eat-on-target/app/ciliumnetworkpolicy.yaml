@@ -2,7 +2,8 @@
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
 # Default deny for every pod in eat-on-target, both directions. Spec
 # section 3 rule 5: the server makes no outbound calls at run time, so it
-# gets no egress at all, not even DNS. Phase 5b adds one egress rule to the
+# gets no egress at all, not even DNS. The monthly chain check (its own
+# CronJob pod) gets the one egress rule further down. Phase 5b adds one egress rule to the
 # miss-counter database and nothing else. Probes come from the kubelet on
 # the host, which Cilium allows by default.
 apiVersion: cilium.io/v2
@@ -34,4 +35,44 @@ spec:
       toPorts:
         - ports:
             - port: "8080"
+              protocol: TCP
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
+# Spec 9.4: the monthly chain check may reach the five chains' nutrition
+# pages and the GitHub API, and nothing else. Selects the CronJob's pods
+# only, never the server or the site. FQDN rules need the L7 DNS rule so
+# Cilium's DNS proxy sees the lookups. A page that redirects to a host not
+# listed here fails, and the check opens an issue saying so.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: chain-check-egress
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: eat-on-target
+      app.kubernetes.io/controller: check-chains
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchPattern: "*"
+    - toFQDNs:
+        - matchName: www.chipotle.com
+        - matchName: cava.com
+        - matchName: www.cava.com
+        - matchName: www.sweetgreen.com
+        - matchName: www.subway.com
+        - matchName: www.fiveguys.com
+        - matchName: api.github.com
+      toPorts:
+        - ports:
+            - port: "443"
               protocol: TCP
