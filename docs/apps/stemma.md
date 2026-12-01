@@ -16,7 +16,7 @@ the stemma repository's `.github/workflows/image.yml` on the
 
 | Controller | Kind | What it does | Secret |
 | --- | --- | --- | --- |
-| `stemma` | Deployment, 1 replica | Init container `migrate` (`stemma migrate`), then the api. The owner host (review queue) on 8081 is the only port in the Service | `stemma-migrator` (init only); `stemma-api`: seven DSNs, owner token hash, cookie secret |
+| `stemma` | Deployment, 1 replica | Init container `migrate` (`stemma migrate`), then the api. The owner host (review queue) on 8081 is the only port in the Service | `stemma-migrator` (init only); `stemma-api`: seven DSNs, Pocket ID client secret, cookie secret |
 | `worker` | Deployment, 1 replica | Waits for `kubectl exec`. Imports and Pass B run here | `stemma-worker`: seven DSNs; `litellm`: the LiteLLM virtual key as `ANTHROPIC_API_KEY` |
 
 Both mount Rook's `stemma-originals` Secret for the bucket.
@@ -30,14 +30,16 @@ Both mount Rook's `stemma-originals` Secret for the bucket.
 ## Network
 
 - HTTPRoute `stemma` on `envoy-internal`, host `stemma.<cluster zone>`,
-  to port 8081. Label `gateway.holthome.net/auth: app`: Stemma's own login
-  is the only one ([gateway-auth.md](../platform/gateway-auth.md)). Until
-  Stemma's build step 9 that login is a temporary owner token; step 9 adds
-  Pocket ID and deletes the token, and the label becomes `native`.
+  to port 8081. Label `gateway.holthome.net/auth: native`: Stemma has its
+  own Pocket ID client, `stemma`, so its login is the only one
+  ([gateway-auth.md](../platform/gateway-auth.md)). Only the Pocket ID group
+  `stemma-owner` can sign in to this host.
 - The public host and the MCP port (8082) are not routed yet.
-- `ciliumnetworkpolicy.yaml`: default deny. The api takes 8081 from
-  `envoy-internal` only and reaches DNS, postgres17 and the Ceph object
-  gateway. The worker takes nothing in and reaches the same, plus LiteLLM
+- Default deny (`ciliumnetworkpolicy.yaml`). The api's policy,
+  `stemma-api`, is in the HelmRelease (`rawResources`) because its
+  `toFQDNs` name uses `${SECRET_DOMAIN}`: it takes 8081 from
+  `envoy-internal` only and reaches DNS, postgres17, the Ceph object
+  gateway, and Pocket ID on 443. The worker takes nothing in and reaches the same, plus LiteLLM
   on 4000. Only the worker reaches a model API, as the spec requires, and
   only through LiteLLM.
 
@@ -60,8 +62,16 @@ Item `stemma` in vault `k8s-secrets`:
 | Field | What |
 | --- | --- |
 | `migrator_password` … `auth_password` | One random password per database role ([postgres17.md](../platform/postgres17.md#stemma)) |
-| `owner_token_sha256` | SHA-256, in hex, of the temporary owner token. Keep the token itself in 1Password too, in a field the cluster does not read |
-| `cookie_secret` | A random string of at least 32 characters. Signs the owner cookie and the five-minute image URLs |
+| `oidc_client_secret` | Secret of Pocket ID client `stemma`. Written by `scripts/pocketid-stemma-setup.sh mint-secret` in network-config |
+| `cookie_secret` | A random string of at least 32 characters. Signs the sign-in cookie and the five-minute image URLs |
+
+Pocket ID (`id.<cluster zone>`) has client `stemma` (confidential, PKCE,
+callback `https://stemma.<cluster zone>/auth/callback`) restricted to groups
+`stemma-owner` (owner) and `stemma-family` (family, used once the public host
+exists). network-config's `scripts/pocketid-stemma-setup.sh` creates them.
+The api reaches Pocket ID on 443 (`toFQDNs`); nothing else leaves the
+cluster from it. The old `owner_token_sha256` and `owner_token` fields are
+no longer read and can be deleted.
 
 The image is private; `ghcr-pull` reads the existing `ghcr-pull` item.
 
@@ -81,7 +91,7 @@ kubectl -n stemma exec deploy/stemma-worker -- stemma pass-b I231
 ```
 
 Each command prints counts only, never names. Then sign in at the owner
-host with the owner token and review the proposals.
+host with Pocket ID and review the proposals.
 
 The direct line and quest routes read from a home person. Set it once, as
 the `stemma_owner` role, with the person's GEDCOM id:

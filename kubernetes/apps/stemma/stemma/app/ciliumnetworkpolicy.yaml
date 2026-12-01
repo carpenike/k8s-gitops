@@ -2,6 +2,9 @@
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
 # Default deny for every pod in stemma. Stemma's spec (section 8): only the
 # worker reaches model APIs, and only the api and worker reach Postgres.
+# The api's own allow is in the HelmRelease (rawResources), because its
+# toFQDNs name uses ${SECRET_DOMAIN}, which the CRD schema refuses before
+# Flux substitutes it (as replog and homelab-mcp).
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -12,55 +15,6 @@ spec:
     - {}
   egress:
     - {}
----
-# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
-# The api. In: 8081 from envoy-internal only. Probes come from the kubelet,
-# which Cilium allows. Out: DNS, postgres17 and the Ceph object gateway. No
-# internet.
-apiVersion: cilium.io/v2
-kind: CiliumNetworkPolicy
-metadata:
-  name: stemma
-spec:
-  endpointSelector:
-    matchLabels:
-      app.kubernetes.io/name: stemma
-      app.kubernetes.io/controller: stemma
-  ingress:
-    - fromEndpoints:
-        - matchLabels:
-            k8s:io.kubernetes.pod.namespace: network
-            gateway.envoyproxy.io/owning-gateway-name: envoy-internal
-      toPorts:
-        - ports:
-            - port: "8081"
-              protocol: TCP
-  egress:
-    - toEndpoints:
-        - matchLabels:
-            k8s:io.kubernetes.pod.namespace: kube-system
-            k8s:k8s-app: kube-dns
-      toPorts:
-        - ports:
-            - port: "53"
-              protocol: ANY
-    - toEndpoints:
-        - matchLabels:
-            k8s:io.kubernetes.pod.namespace: cnpg-system
-            cnpg.io/cluster: postgres17
-      toPorts:
-        - ports:
-            - port: "5432"
-              protocol: TCP
-    - toEndpoints:
-        - matchLabels:
-            k8s:io.kubernetes.pod.namespace: rook-ceph
-            app: rook-ceph-rgw
-            rook_object_store: ceph-objectstore
-      toPorts:
-        - ports:
-            - port: "8080"
-              protocol: TCP
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
 # The worker. No ingress. Out: DNS, postgres17, the Ceph object gateway, and

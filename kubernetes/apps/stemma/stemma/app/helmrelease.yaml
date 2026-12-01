@@ -62,6 +62,11 @@ spec:
               OWNER_HOSTS: stemma.${SECRET_DOMAIN}
               # No public host yet: the public site is a later build step.
               PUBLIC_HOSTS: ""
+              # Pocket ID sign-in (Stemma build step 9). Client stemma, groups
+              # stemma-owner and stemma-family (the app's defaults). The
+              # secret is OIDC_CLIENT_SECRET from Secret stemma-api.
+              OIDC_ISSUER: https://id.${SECRET_DOMAIN}
+              OIDC_CLIENT_ID: stemma
               S3_ENDPOINT: http://rook-ceph-rgw-ceph-objectstore.rook-ceph.svc.cluster.local
               S3_REGION: us-east-1
               S3_BUCKET_ORIGINALS: stemma-originals
@@ -162,6 +167,68 @@ spec:
         fsGroupChangePolicy: OnRootMismatch
         seccompProfile:
           type: RuntimeDefault
+    rawResources:
+      policy:
+        # Named stemma-api, not stemma: the old file-managed policy called
+        # stemma is pruned by Flux, and Helm would refuse to adopt it.
+        forceRename: stemma-api
+        manifest:
+          apiVersion: cilium.io/v2
+          kind: CiliumNetworkPolicy
+          # The api. In: 8081 from envoy-internal only. Probes come from the
+          # kubelet, which Cilium allows. Out: DNS (through the DNS proxy, so
+          # toFQDNs sees the answer), postgres17, the Ceph object gateway,
+          # and 443 to Pocket ID for sign-in (discovery, signing keys, code
+          # exchange). No other internet.
+          spec:
+            endpointSelector:
+              matchLabels:
+                app.kubernetes.io/name: stemma
+                app.kubernetes.io/controller: stemma
+            ingress:
+              - fromEndpoints:
+                  - matchLabels:
+                      k8s:io.kubernetes.pod.namespace: network
+                      gateway.envoyproxy.io/owning-gateway-name: envoy-internal
+                toPorts:
+                  - ports:
+                      - port: "8081"
+                        protocol: TCP
+            egress:
+              - toEndpoints:
+                  - matchLabels:
+                      k8s:io.kubernetes.pod.namespace: kube-system
+                      k8s:k8s-app: kube-dns
+                toPorts:
+                  - ports:
+                      - port: "53"
+                        protocol: ANY
+                    rules:
+                      dns:
+                        - matchPattern: "*"
+              - toFQDNs:
+                  - matchName: id.${SECRET_DOMAIN}
+                toPorts:
+                  - ports:
+                      - port: "443"
+                        protocol: TCP
+              - toEndpoints:
+                  - matchLabels:
+                      k8s:io.kubernetes.pod.namespace: cnpg-system
+                      cnpg.io/cluster: postgres17
+                toPorts:
+                  - ports:
+                      - port: "5432"
+                        protocol: TCP
+              - toEndpoints:
+                  - matchLabels:
+                      k8s:io.kubernetes.pod.namespace: rook-ceph
+                      app: rook-ceph-rgw
+                      rook_object_store: ceph-objectstore
+                toPorts:
+                  - ports:
+                      - port: "8080"
+                        protocol: TCP
     service:
       app:
         controller: stemma
