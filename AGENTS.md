@@ -34,10 +34,10 @@ updated in a pull request.
   private keys, Talos secret bundles, kubeconfigs, tunnel credentials, or
   internal hostnames. The node LAN `10.20.0.0/16` and the LoadBalancer
   range `10.45.0.0/16` are the recorded plan. The cluster zone is
-  `holthome.net`. Public service zones are `warwed.com`, `ryanholt.net`,
-  `whiskeywhiskeywhiskey.org`, and `stefanieholt.com`. MACs, the BMC map,
-  and the boot-disk selector are the 27 Oct 2026 preflight. Passwords stay
-  out of git. See `docs/architecture.md` and ADR 0004.
+  `holthome.net`. Public service zones are `warwed.com`, `eatontarget.app`,
+  `ryanholt.net`, `whiskeywhiskeywhiskey.org`, and `stefanieholt.com`. MACs,
+  the BMC map, and the boot-disk selector are the 27 Oct 2026 preflight.
+  Passwords stay out of git. See `docs/architecture.md` and ADR 0004.
 - SOPS personal access is the YubiKey fingerprint in `.sops.yaml`. Do not
   generate or commit an age private key. See `docs/platform/sops.md`.
 - Site-specific values stay as the placeholders in `docs/history/placeholders.md`

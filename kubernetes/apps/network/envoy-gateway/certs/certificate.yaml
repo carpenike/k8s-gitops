@@ -38,6 +38,24 @@ spec:
 apiVersion: cert-manager.io/v1
 kind: Certificate
 metadata:
+  name: eatontarget-app-production
+spec:
+  dnsNames:
+    - eatontarget.app
+    - "*.eatontarget.app"
+  duration: 160h
+  issuerRef:
+    name: letsencrypt-production
+    kind: ClusterIssuer
+  privateKey:
+    algorithm: ECDSA
+  secretName: eatontarget-app-production-tls
+  usages:
+    - digital signature
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
   name: ryanholt-net-production
 spec:
   dnsNames:

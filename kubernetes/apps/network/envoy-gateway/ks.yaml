@@ -92,6 +92,10 @@ spec:
       namespace: network
     - apiVersion: cert-manager.io/v1
       kind: Certificate
+      name: eatontarget-app-production
+      namespace: network
+    - apiVersion: cert-manager.io/v1
+      kind: Certificate
       name: whiskeywhiskeywhiskey-org-production
       namespace: network
   interval: 1h

@@ -36,8 +36,9 @@ should be limited to DNS and the domain filter should be the cluster zone.
 Public records are a second external-dns release pointed at Cloudflare and
 at `envoy-external` only. That release's domain filter is `holthome.net`
 plus the public service zones `warwed.com`, `ryanholt.net`,
-`whiskeywhiskeywhiskey.org`, and `stefanieholt.com`. The MikroTik release
-stays on `holthome.net`, so the router does not answer for those zones.
+`whiskeywhiskeywhiskey.org`, `stefanieholt.com`, and `eatontarget.app`.
+The MikroTik release stays on `holthome.net`, so the router does not
+answer for those zones.
 
 The fallback, if the webhook misbehaves, is a static wildcard on the router
 aimed at the internal gateway address.

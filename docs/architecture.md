@@ -129,6 +129,7 @@ external gateway certificates, and the tunnel ingress list each of them.
 The home router does not:
 
 - `warwed.com`
+- `eatontarget.app`
 - `ryanholt.net`
 - `whiskeywhiskeywhiskey.org`
 - `stefanieholt.com`
