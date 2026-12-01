@@ -39,7 +39,7 @@ spec:
               protocol: TCP
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
-# Spec 9.4: the monthly chain check may reach the five chains' nutrition
+# Spec 9.4: the monthly chain check may reach the chains' nutrition
 # pages and the GitHub API, and nothing else. Selects the CronJob's pods
 # only, never the server or the site. FQDN rules need the L7 DNS rule so
 # Cilium's DNS proxy sees the lookups. A page that redirects to a host not
@@ -72,6 +72,12 @@ spec:
         - matchName: www.sweetgreen.com
         - matchName: www.subway.com
         - matchName: www.fiveguys.com
+        - matchName: www.chick-fil-a.com
+        - matchName: www.panerabread.com
+        - matchName: www.starbucks.com
+        - matchName: www.tacobell.com
+        - matchName: www.wingstop.com
+        - matchName: www.pandaexpress.com
         - matchName: api.github.com
       toPorts:
         - ports:
