@@ -53,6 +53,7 @@ Flux syncs `kubernetes/apps` from this GitHub repository. The branch in
 | Website | `ryanholt.net` static site, nginx-unprivileged, external gateway (see [website.md](apps/website.md)) | 1.31.7 |
 | Food inventory | Grocy, moving off Forge, SQLite on Ceph RBD, internal gateway with a per-person Pocket ID identity header, one replica. Waits for the Forge copy before it starts (see [grocy.md](apps/grocy.md)) | LinuxServer.io `v4.7.1-ls352` |
 | Workout log | replog, moving off Forge, SQLite on Ceph RBD, public gateway, one replica. Merging does not move the name off Forge (see [replog.md](apps/replog.md)) | `sha-7f52207d2a05d806981852e34752b68fa43986b3` |
+| Eat On Target | Public MCP server and landing page at `eatontarget.app`, external gateway, no egress, 2 to 6 replicas (see [eat-on-target.md](apps/eat-on-target.md)) | `sha-6444a0dd630f0342329fd48ef128b134b63a134d` |
 
 Chart tags that the plan did not name (spegel, CoreDNS, metrics-server,
 reloader, echo, app-template, tuppr, kube-prometheus-stack, cloudflared)

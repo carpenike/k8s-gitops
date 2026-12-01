@@ -1,0 +1,87 @@
+---
+# eatontarget.app: /mcp to the server, everything else to the static site.
+# Public by design (spec D1, section 3 rule 2): no login of any kind, so
+# the route opts out of the gateway Pocket ID policy. cloudflare-dns
+# publishes the record from this route; the tunnel and the certificate
+# already list the zone.
+#
+# Only GET and POST reach the server (spec 9.2). Any other method on /mcp
+# falls through to the site, which answers 403. The server enforces the
+# 32 KB body limit and the input limits itself; Cloudflare repeats the
+# body limit at the edge.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: eat-on-target
+  labels:
+    gateway.holthome.net/auth: public
+spec:
+  hostnames:
+    - eatontarget.app
+  parentRefs:
+    - name: envoy-external
+      namespace: network
+  rules:
+    - name: mcp
+      matches:
+        - method: POST
+          path:
+            type: PathPrefix
+            value: /mcp
+        - method: GET
+          path:
+            type: PathPrefix
+            value: /mcp
+      timeouts:
+        request: 15s
+        backendRequest: 15s
+      backendRefs:
+        - name: eat-on-target
+          port: 8080
+    - name: site
+      matches:
+        - path:
+            type: PathPrefix
+            value: /
+      timeouts:
+        request: 15s
+      backendRefs:
+        - name: eat-on-target-site
+          port: 8080
+---
+# www goes to the apex. No backend: Envoy answers the redirect itself.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: eat-on-target-www
+  labels:
+    gateway.holthome.net/auth: public
+spec:
+  hostnames:
+    - www.eatontarget.app
+  parentRefs:
+    - name: envoy-external
+      namespace: network
+  rules:
+    - filters:
+        - type: RequestRedirect
+          requestRedirect:
+            hostname: eatontarget.app
+            statusCode: 301
+---
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata:
+  name: eat-on-target-gateway-auth
+spec:
+  from:
+    - group: gateway.envoyproxy.io
+      kind: SecurityPolicy
+      namespace: network
+  to:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: eat-on-target
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: eat-on-target-www

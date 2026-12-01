@@ -1,0 +1,30 @@
+---
+# Ryan's 2026-12-01 decision on the phase 2 load target: capacity comes from
+# scaling out, not from one replica. Measured per server process (dev box):
+# about 20 twelve-item rank_menu calls a second, about 50 twelve-item
+# find_dish_types. At the 500m limit a replica does about half that. Six
+# replicas is three cores at the limit; the edge rate limits keep traffic
+# under that. See docs/apps/eat-on-target.md.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: eat-on-target
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: eat-on-target
+  minReplicas: 2
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          # Of the 100m request: 300% is 300m, so a replica scales out at
+          # 60% of its 500m limit.
+          averageUtilization: 300
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 300

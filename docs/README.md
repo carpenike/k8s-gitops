@@ -56,6 +56,7 @@ Node config and first install are next to the files they describe:
 | [grocy.md](apps/grocy.md) | Grocy food inventory, moved from Forge: per-person Pocket ID login, the copy, and the homelab-mcp tools |
 | [replog.md](apps/replog.md) | Family workout log, moved from Forge, public at `replog.` |
 | [website.md](apps/website.md) | The `ryanholt.net` static site, and how it shares the apex with Matrix |
+| [eat-on-target.md](apps/eat-on-target.md) | Eat On Target, the public MCP server and landing page at `eatontarget.app` |
 
 ## History
 
