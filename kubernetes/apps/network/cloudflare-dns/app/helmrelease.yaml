@@ -36,6 +36,7 @@ spec:
     domainFilters:
       - ${SECRET_DOMAIN}
       - warwed.com
+      - eatontarget.app
       - ryanholt.net
       - whiskeywhiskeywhiskey.org
       - stefanieholt.com

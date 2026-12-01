@@ -18,6 +18,7 @@ spec:
           dnsZones:
             - ${SECRET_DOMAIN}
             - warwed.com
+            - eatontarget.app
             - ryanholt.net
             - whiskeywhiskeywhiskey.org
             - stefanieholt.com

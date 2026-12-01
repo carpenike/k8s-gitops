@@ -69,6 +69,8 @@ spec:
           - kind: Secret
             name: warwed-com-production-tls
           - kind: Secret
+            name: eatontarget-app-production-tls
+          - kind: Secret
             name: ryanholt-net-production-tls
           - kind: Secret
             name: whiskeywhiskeywhiskey-org-production-tls
