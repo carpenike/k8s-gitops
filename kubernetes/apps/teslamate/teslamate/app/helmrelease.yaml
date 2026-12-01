@@ -4,11 +4,10 @@
 # modules/nixos/services/teslamate in carpenike/nix-config), where it was a
 # podman container on Forge's PostgreSQL 17. See docs/apps/teslamate.md.
 #
-# replicas 0 until the cutover. The first start against an EMPTY database
-# runs every migration and creates a fresh schema, and the restore of Forge's
-# dump into it then fails; worse, two loggers polling one car at once double
-# its API traffic. The cutover restores the dump first and only then sets
-# replicas to 1 in its own PR.
+# replicas 1 since the cutover, after Forge's dump was restored. Never start
+# it against an EMPTY database: the first start runs every migration and
+# creates a fresh schema, and a restore into it then fails. Two loggers
+# polling one car at once double its API traffic, so Forge's copy stays off.
 #
 # State is all in postgres17 (database teslamate): drives, charges,
 # positions, settings, geofences, and the Tesla API tokens (private.tokens,
@@ -32,8 +31,8 @@ spec:
   values:
     controllers:
       teslamate:
-        # 0 until the cutover (docs/apps/teslamate.md, Cutover, step 6).
-        replicas: 0
+        # 1 after the restore (docs/apps/teslamate.md, Cutover, step 6).
+        replicas: 1
         strategy: Recreate
         annotations:
           reloader.stakater.com/auto: "true"
