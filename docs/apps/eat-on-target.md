@@ -29,7 +29,19 @@ from the routes; the tunnel ingress list and the
   into an emptyDir at start, so the pages always match the server's commit
   and `/` keeps answering when the server is scaled to zero.
 
-Both pull `ghcr.io/carpenike/eat-on-target` with Secret `ghcr-pull`
+- **eat-on-target-check-chains**: a CronJob (spec 9.4), 09:17 on the 3rd
+  of each month, New York time. Runs `python -m eat_on_target.check_chains`
+  from the same image: fetches each chain's nutrition page once with an
+  honest user agent, hashes the visible text, and opens an issue labeled
+  `chain-check` on `carpenike/eat-on-target` when a page changed or could
+  not be fetched. It keeps no state of its own: the newest `chain-check`
+  issue holds last month's hash. No retries (`backoffLimit: 0`). Secret
+  `eat-on-target-chain-check` (field `GITHUB_TOKEN` on 1Password item
+  `eat-on-target`): a fine-grained token for that one repo with Issues
+  read and write only. To run it now:
+  `kubectl -n eat-on-target create job --from=cronjob/eat-on-target-check-chains check-now`.
+
+All three pull `ghcr.io/carpenike/eat-on-target` with Secret `ghcr-pull`
 (1Password item `ghcr-pull`, as for stemma) while the repository is
 private. When the package goes public at launch, drop
 `externalsecret-ghcr.yaml`, the `imagePullSecrets` entry and the health
@@ -39,9 +51,15 @@ check on it in `ks.yaml`.
 
 Namespace `eat-on-target` is Pod Security `restricted` with a default-deny
 Cilium policy. The only allow is ingress from the `envoy-external` proxies
-on 8080. The pods have no egress at all, not even DNS: the server makes no
-outbound calls at run time (spec section 3). The miss counter in a later
-phase adds one egress rule, to its database, and nothing else.
+on 8080. The server and site pods have no egress at all, not even DNS:
+the server makes no outbound calls at run time (spec section 3). The miss
+counter in a later phase adds one egress rule, to its database, and
+nothing else.
+
+The chain check pod alone has egress (`chain-check-egress`): DNS, and 443
+to the five chains' nutrition hosts and `api.github.com`. If a chain moves
+its page to another host, the check opens a "could not fetch" issue; add
+the host here and update `nutrition_page` in the chain file.
 
 To show that the server pod can reach nothing:
 

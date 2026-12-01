@@ -10,6 +10,15 @@
 #   the server always come from the same commit, and / keeps working when
 #   the server is scaled to zero.
 #
+# And one CronJob from the same image:
+#
+# - eat-on-target-check-chains: spec 9.4, monthly. Fetches each chain's
+#   nutrition page once, hashes it, and opens a GitHub issue on
+#   carpenike/eat-on-target when it changed or could not be fetched. Never
+#   touches the data files. The only pod here with a secret (a GitHub token
+#   with Issues read and write on that one repo) and the only one with
+#   egress (chain-check-egress in ciliumnetworkpolicy.yaml).
+#
 # Spec section 3: no request bodies, IPs or headers are logged. The server
 # logs one line per call (tool, item count, status, ms, trace id) and its
 # access log is off. nginx's access log is off for the same reason.
@@ -42,7 +51,7 @@ spec:
               # Published from main, pinned by commit and digest.
               # Renovate tracks it with the other ghcr.io/carpenike images.
               repository: ghcr.io/carpenike/eat-on-target
-              tag: sha-4c70705800a410bedd5324fd88b24ffe0e7bf4aa@sha256:49dd8dc92b905a6c9a14515293a3d62754399ed80d17cb3d676b3d78eb649d7f
+              tag: sha-448bffa38cfb50b8b997cb3a1c5da49a3bbfe676@sha256:f7f96e63387e1d8440a33584b840190a94f21d8915bb0150c561f84c9dc1c95f
             env:
               EOT_HOST: 0.0.0.0
               EOT_PORT: "8080"
@@ -143,6 +152,41 @@ spec:
               limits:
                 cpu: 200m
                 memory: 64Mi
+      check-chains:
+        type: cronjob
+        cronjob:
+          # 3rd of the month, 09:17 local. One request per chain page.
+          schedule: "17 9 3 * *"
+          timeZone: America/New_York
+          concurrencyPolicy: Forbid
+          startingDeadlineSeconds: 86400
+          successfulJobsHistory: 1
+          failedJobsHistory: 3
+          # No retries: a blocked page becomes an issue, never a second try.
+          backoffLimit: 0
+        pod:
+          restartPolicy: Never
+        containers:
+          app:
+            image: *image
+            command:
+              - python
+              - -m
+              - eat_on_target.check_chains
+            env:
+              EOT_REPO: carpenike/eat-on-target
+              GITHUB_TOKEN:
+                valueFrom:
+                  secretKeyRef:
+                    name: eat-on-target-chain-check
+                    key: GITHUB_TOKEN
+            securityContext: *securityContext
+            resources:
+              requests:
+                cpu: 10m
+                memory: 64Mi
+              limits:
+                memory: 128Mi
     defaultPodOptions:
       automountServiceAccountToken: false
       enableServiceLinks: false
