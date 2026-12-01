@@ -43,7 +43,7 @@ spec:
   values:
     controllers:
       esphome:
-        replicas: 0
+        replicas: 1
         strategy: Recreate
         annotations:
           reloader.stakater.com/auto: "true"
