@@ -36,7 +36,7 @@ spec:
         request: 15s
         backendRequest: 15s
       backendRefs:
-        - name: eat-on-target
+        - name: eat-on-target-app
           port: 8080
     - name: site
       matches:
