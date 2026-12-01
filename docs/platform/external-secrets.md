@@ -66,6 +66,8 @@ are close to zero and grow with changes, not with the number of fields.
   The exception is a generator-backed ExternalSecret such as Hermes'
   `claude-code-github`, which stays `Periodic` because it reads no
   1Password field.
+  `scripts/check-eso-refresh.sh` (run by `validate.sh` and CI) fails on
+  an ExternalSecret manifest with `refreshInterval`.
 - **Push a rotation** with the force-sync annotation. Nothing else
   picks it up:
 
