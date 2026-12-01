@@ -7,8 +7,15 @@
 # 10.42.0.0/16 in configuration.yaml safe: no other pod can reach 8123 to
 # send a forged X-Forwarded-For.
 # Out: DNS; the broker; the Z-Wave WebSocket; postgres17; GitHub SSH for
-# git-sync; and `world`, i.e. the LAN devices, Forge and cloud integrations
-# (Home Assistant talks to dozens of them). No other pod in the cluster.
+# git-sync; 10443 on the envoy-internal proxies; and `world`, i.e. the LAN
+# devices, Forge and cloud integrations (Home Assistant talks to dozens of
+# them). No other pod in the cluster.
+#
+# The envoy-internal rule is for Home Assistant's own external URL
+# (ha.${SECRET_DOMAIN}): LLM Vision fetches camera snapshots through
+# /api/camera_proxy there. That name is envoy-internal's LoadBalancer
+# address, and Cilium delivers in-cluster traffic for it straight to the
+# proxy pods, which `world` does not cover (same as mail/bulwark).
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -56,6 +63,14 @@ spec:
       toPorts:
         - ports:
             - port: "5432"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: network
+            gateway.envoyproxy.io/owning-gateway-name: envoy-internal
+      toPorts:
+        - ports:
+            - port: "10443"
               protocol: TCP
     - toEntities:
         - world
