@@ -214,8 +214,10 @@ scp counts.sql newest.sql forge.holthome.net:
    sudo -u postgres psql -d teslamate -Atc "SELECT extname, extversion FROM pg_extension ORDER BY 1"
    ```
 
-   Expect `cube`, `earthdistance`, `pgcrypto`, `plpgsql`. Any other
-   extension needs adding to Database `teslamate` first. postgres17's
+   Expect `cube`, `earthdistance`, `pgcrypto`, `plpgsql`, and
+   `pg_stat_statements` (Forge's server-wide statistics, which TeslaMate does
+   not use; the dump excludes it like `pgcrypto`). Any other extension needs
+   adding to Database `teslamate` first. postgres17's
    volume is 60 GiB (`kubectl cnpg status postgres17 -n cnpg-system`
    shows use); the database must fit with room for its WAL.
 5. Lower the TTL of `teslamate.holthome.net` a day ahead.
@@ -239,19 +241,22 @@ not change.
 
 ### 2. Dump on Forge, and record the source
 
-Still on Forge:
+Still on Forge. `psql` reads the SQL files on stdin, because the
+`postgres` user cannot read your home directory:
 
 ```sh
 mkdir -p ~/teslamate-cutover && cd ~/teslamate-cutover
 sudo -u postgres pg_dump -h /run/postgresql -Fc --no-owner --no-acl \
   --exclude-extension=cube --exclude-extension=earthdistance --exclude-extension=pgcrypto \
+  --exclude-extension=pg_stat_statements \
   teslamate > teslamate.dump
 pg_restore --list teslamate.dump | grep -ci 'EXTENSION'     # 0
 pg_restore --list teslamate.dump | grep -c 'TABLE DATA'
-sudo -u postgres psql -d teslamate -X -A -F ' ' -t -f ~/counts.sql > forge-counts.txt
-sudo -u postgres psql -d teslamate -X -A -F ' ' -t -f ~/newest.sql > forge-newest.txt
+sudo -u postgres psql -d teslamate -X -A -F ' ' -t < ~/counts.sql > forge-counts.txt
+sudo -u postgres psql -d teslamate -X -A -F ' ' -t < ~/newest.sql > forge-newest.txt
 sudo -u postgres pg_dump -h /run/postgresql --schema-only --no-owner --no-acl \
   --exclude-extension=cube --exclude-extension=earthdistance --exclude-extension=pgcrypto \
+  --exclude-extension=pg_stat_statements \
   teslamate > forge-schema.sql
 sha256sum teslamate.dump | tee teslamate.dump.sha256
 cat forge-newest.txt
@@ -308,7 +313,8 @@ psql -X -A -F ' ' -t -f newest.sql > cluster-newest.txt
 diff forge-counts.txt cluster-counts.txt && echo "row counts match"
 diff forge-newest.txt cluster-newest.txt && echo "newest records match"
 pg_dump --schema-only --no-owner --no-acl \
-  --exclude-extension=cube --exclude-extension=earthdistance teslamate > cluster-schema.sql
+  --exclude-extension=cube --exclude-extension=earthdistance \
+  --exclude-extension=pg_stat_statements teslamate > cluster-schema.sql
 diff forge-schema.sql cluster-schema.sql
 ```
 
