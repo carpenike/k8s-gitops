@@ -142,8 +142,9 @@ its go2rtc has had no source since Scrypted moved.
 
 ### Forge
 
-4. Stop go2rtc on Forge and keep it stopped until the nix-config change
-   applies. `systemctl mask --runtime` does not hold on NixOS; use a
+4. Optional: it has no source, so it can keep running until the
+   nix-config change turns it off. To stop it early, keep it stopped until
+   the nix-config change applies. `systemctl mask --runtime` does not hold on NixOS; use a
    runtime drop-in:
 
    ```sh
@@ -188,17 +189,21 @@ its go2rtc has had no source since Scrypted moved.
      | grep -B1 '10\.20\.0\.30'
    ```
 
-   Expect the `webrtc` entry (`url`: `http://10.20.0.30:1984`) and possibly
-   `generic` camera entries (`still_image_url` with `:1984/api/frame.jpeg`,
-   `stream_source` with `:8554`). Note each entry, and any other domain
+   Found at the 2026-12-01 cutover: the `webrtc` entry has no `url` at all
+   (empty data and options), so it used the go2rtc bundled in the Home
+   Assistant pod, which has no streams. The three `generic` entries
+   (Driveway, Patio, Porch) take `still_image_url` from Forge
+   (`http://10.20.0.30:1984/api/frame.jpeg?src=<name>`, each with a stray
+   trailing tab) and `stream_source` from Home Assistant's local go2rtc
+   (`rtsp://127.0.0.1:8554/<name>`). Note each entry, and any other domain
    that shows up.
-7. Change them in the UI first, with Home Assistant running. Settings,
+7. Change them in the UI, with Home Assistant running. Settings,
    Devices & services:
    - WebRTC Camera: Configure, set the go2rtc URL to
-     `http://10.30.0.35:1984`.
-   - Each Generic Camera entry: Configure, replace `10.20.0.30` with
-     `10.30.0.35` in the still image URL and the stream source. Keep the
-     port and path.
+     `http://10.30.0.35:1984` (a first-time setting, not a change).
+   - Each Generic Camera entry: Configure, set the still image URL to
+     `http://10.30.0.35:1984/api/frame.jpeg?src=<name>` (drop the trailing
+     tab) and the stream source to `rtsp://10.30.0.35:8554/<name>`.
 
    If an entry has no options flow for the URL, edit the file instead
    (step 8). Otherwise skip to step 9.
@@ -222,7 +227,7 @@ its go2rtc has had no source since Scrypted moved.
    kubectl -n home-automation exec ha-edit -- sh -c '
      cd /config/.storage
      cp -p core.config_entries core.config_entries.pre-go2rtc
-     sed -i "s#10\.20\.0\.30:1984#10.30.0.35:1984#g; s#10\.20\.0\.30:8554#10.30.0.35:8554#g" core.config_entries
+     sed -i "s#10\.20\.0\.30:1984#10.30.0.35:1984#g; s#\(10\.20\.0\.30\|127\.0\.0\.1\):8554#10.30.0.35:8554#g" core.config_entries
      grep -c "10\.20\.0\.30:\(1984\|8554\)" core.config_entries
      grep -c "10\.30\.0\.35:\(1984\|8554\)" core.config_entries
      md5sum core.config_entries core.config_entries.pre-go2rtc
