@@ -33,7 +33,7 @@ spec:
   values:
     controllers:
       go2rtc:
-        replicas: 1
+        replicas: 0
         strategy: Recreate
         annotations:
           reloader.stakater.com/auto: "true"

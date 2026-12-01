@@ -32,7 +32,7 @@ spec:
   values:
     controllers:
       music-assistant:
-        replicas: 0
+        replicas: 1
         strategy: Recreate
         annotations:
           reloader.stakater.com/auto: "true"
