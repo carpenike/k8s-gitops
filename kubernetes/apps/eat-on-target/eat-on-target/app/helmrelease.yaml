@@ -10,7 +10,7 @@
 #   the server always come from the same commit, and / keeps working when
 #   the server is scaled to zero.
 #
-# And one CronJob from the same image:
+# And two CronJobs from the same image:
 #
 # - eat-on-target-check-chains: spec 9.4, monthly. Fetches each chain's
 #   nutrition page once, hashes it, and opens a GitHub issue on
@@ -18,6 +18,8 @@
 #   touches the data files. The only pod here with a secret (a GitHub token
 #   with Issues read and write on that one repo) and the only one with
 #   egress (chain-check-egress in ciliumnetworkpolicy.yaml).
+# - eat-on-target-miss-retention: app spec 10.1, daily. Owns the miss
+#   counter's tables and rolls counts older than 30 days into totals.
 #
 # Spec section 3: no request bodies, IPs or headers are logged. The server
 # logs one line per call (tool, item count, status, ms, trace id) and its
@@ -51,13 +53,19 @@ spec:
               # Published from main, pinned by commit and digest.
               # Renovate tracks it with the other ghcr.io/carpenike images.
               repository: ghcr.io/carpenike/eat-on-target
-              tag: sha-448bffa38cfb50b8b997cb3a1c5da49a3bbfe676@sha256:f7f96e63387e1d8440a33584b840190a94f21d8915bb0150c561f84c9dc1c95f
+              tag: sha-4273a598da0e29177021e47794cc2280309cb946@sha256:e99e14d8ef8cf8aee5a6da989a4515e5a1938d037ad71601f9c9d1e4045f0ee7
             env:
               EOT_HOST: 0.0.0.0
               EOT_PORT: "8080"
               # Host values the server accepts (DNS-rebinding guard). The
               # probes use /healthz, which skips the check.
               EOT_ALLOWED_HOSTS: eatontarget.app
+            # EOT_MISS_DSN only (app spec 10.1). Optional: until the
+            # Secret exists the counter is off and the server runs as before.
+            envFrom:
+              - secretRef:
+                  name: eat-on-target-miss-dsn
+                  optional: true
             probes:
               liveness: &probes
                 enabled: true
@@ -180,6 +188,41 @@ spec:
                   secretKeyRef:
                     name: eat-on-target-chain-check
                     key: GITHUB_TOKEN
+            securityContext: *securityContext
+            resources:
+              requests:
+                cpu: 10m
+                memory: 64Mi
+              limits:
+                memory: 128Mi
+      miss-retention:
+        type: cronjob
+        cronjob:
+          # Daily, 03:41 local. Creates the tables and grants on a fresh
+          # database, then rolls counts older than 30 days into totals.
+          schedule: "41 3 * * *"
+          timeZone: America/New_York
+          concurrencyPolicy: Forbid
+          startingDeadlineSeconds: 86400
+          successfulJobsHistory: 1
+          failedJobsHistory: 3
+          backoffLimit: 2
+        pod:
+          restartPolicy: Never
+        containers:
+          app:
+            image: *image
+            command:
+              - python
+              - -m
+              - eat_on_target.miss_retention
+            env:
+              EOT_MISS_WRITER_ROLE: eot_writer
+              EOT_MISS_OWNER_DSN:
+                valueFrom:
+                  secretKeyRef:
+                    name: eat-on-target-db-owner
+                    key: dsn
             securityContext: *securityContext
             resources:
               requests:

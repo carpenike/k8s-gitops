@@ -41,7 +41,25 @@ from the routes; the tunnel ingress list and the
   read and write only. To run it now:
   `kubectl -n eat-on-target create job --from=cronjob/eat-on-target-check-chains check-now`.
 
-All three pull `ghcr.io/carpenike/eat-on-target` with Secret `ghcr-pull`
+- **eat-on-target-miss-retention**: a CronJob, 03:41 daily, New York
+  time. Runs `python -m eat_on_target.miss_retention` as `eot_owner`: it
+  creates the miss counter's tables and the server's grants on a fresh
+  database, then rolls counts older than 30 days into `misses_total`. Run it
+  once by hand after the first deploy so the tables exist:
+  `kubectl -n eat-on-target create job --from=cronjob/eat-on-target-miss-retention first-run`.
+- **eat-on-target-db**: CloudNativePG, one instance, 1Gi on `ceph-block`,
+  database `misses`, no backups and no PDB (Ryan, 1 Dec 2026: the counts are
+  disposable, and the public server should never reach postgres17). Roles
+  `eot_owner` (owner, retention job) and `eot_writer` (the server: write
+  misses, read totals). Passwords are fields `MISS_DB_OWNER_PASSWORD` and
+  `MISS_DB_WRITER_PASSWORD` on 1Password item `eat-on-target`; Secrets
+  `eat-on-target-db-owner` (with the retention job's `dsn`) and
+  `eat-on-target-db-writer` feed CloudNativePG. The server reads only
+  Secret `eat-on-target-miss-dsn` (key `EOT_MISS_DSN`, via an optional
+  `envFrom`) and runs with the counter off while it is missing. `log_min_error_statement: panic` keeps statement text (menu
+  strings) out of the database log.
+
+The app pods pull `ghcr.io/carpenike/eat-on-target` with Secret `ghcr-pull`
 (1Password item `ghcr-pull`, as for stemma) while the repository is
 private. When the package goes public at launch, drop
 `externalsecret-ghcr.yaml`, the `imagePullSecrets` entry and the health
@@ -51,17 +69,18 @@ check on it in `ks.yaml`.
 
 Namespace `eat-on-target` is Pod Security `restricted` with a default-deny
 Cilium policy. The only allow is ingress from the `envoy-external` proxies
-on 8080. The server and site pods have no egress at all, not even DNS:
-the server makes no outbound calls at run time (spec section 3). The miss
-counter in a later phase adds one egress rule, to its database, and
-nothing else.
+on 8080. The site has no egress at all. The server and the retention job
+(`miss-counter`) may resolve names in this namespace and reach
+`eat-on-target-db` on 5432, and nothing else (spec section 3 rule 5). The
+database pods (`eat-on-target-db`) take 5432 from those two and 8000 from
+the CloudNativePG operator, and reach only the Kubernetes API.
 
 The chain check pod alone has egress (`chain-check-egress`): DNS, and 443
 to the five chains' nutrition hosts and `api.github.com`. If a chain moves
 its page to another host, the check opens a "could not fetch" issue; add
 the host here and update `nutrition_page` in the chain file.
 
-To show that the server pod can reach nothing:
+To show that the server pod can reach nothing but its database:
 
 ```sh
 kubectl -n eat-on-target exec deploy/eat-on-target -- \

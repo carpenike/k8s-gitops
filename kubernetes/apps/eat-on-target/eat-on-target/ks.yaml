@@ -14,6 +14,9 @@ spec:
       namespace: network
     - name: external-secrets
       namespace: external-secrets
+    # The miss counter's Cluster needs the CloudNativePG CRDs.
+    - name: cloudnative-pg
+      namespace: cnpg-system
   healthChecks:
     - apiVersion: external-secrets.io/v1
       kind: ExternalSecret

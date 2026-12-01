@@ -5,6 +5,8 @@ kind: Kustomization
 resources:
   - ./externalsecret-ghcr.yaml
   - ./externalsecret-chain-check.yaml
+  - ./externalsecret-db.yaml
+  - ./database.yaml
   - ./ocirepository.yaml
   - ./helmrelease.yaml
   - ./hpa.yaml
