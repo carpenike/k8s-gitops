@@ -1,0 +1,91 @@
+# Eat On Target
+
+The free, public, no-sign-in MCP server at `https://eatontarget.app/mcp`,
+and its landing page at `https://eatontarget.app/`. Source, build spec
+and image: `carpenike/eat-on-target`. Manifests:
+`kubernetes/apps/eat-on-target/eat-on-target`.
+
+| Name | Route | Answer |
+| --- | --- | --- |
+| `eatontarget.app`, GET and POST `/mcp` | `eat-on-target`, rule `mcp` | The MCP server (Streamable HTTP, stateless, JSON). A browser asking for HTML gets a short page with the address. |
+| `eatontarget.app`, everything else | `eat-on-target`, rule `site` | The static pages, from nginx |
+| `www.eatontarget.app` | `eat-on-target-www` | 301 to `https://eatontarget.app` |
+
+Both routes are on `envoy-external` and labeled
+`gateway.holthome.net/auth: public`. The service is public by design, so
+nothing here sits behind Pocket ID. `cloudflare-dns` publishes the records
+from the routes; the tunnel ingress list and the
+`eatontarget-app-production` certificate already cover the apex and
+`*.eatontarget.app`.
+
+## What runs
+
+- **eat-on-target**: the server. Uid 65532, read-only root, no
+  capabilities, no service account token, no secrets. Probes hit
+  `/healthz`, which skips the server's Host check. `EOT_ALLOWED_HOSTS`
+  is the Host the server accepts (DNS-rebinding guard).
+- **eat-on-target-site**: `nginx-unprivileged` (uid 101) serving the pages
+  in `/app/site` of the same image. Init container `copy-site` copies them
+  into an emptyDir at start, so the pages always match the server's commit
+  and `/` keeps answering when the server is scaled to zero.
+
+Both pull `ghcr.io/carpenike/eat-on-target` with Secret `ghcr-pull`
+(1Password item `ghcr-pull`, as for stemma) while the repository is
+private. When the package goes public at launch, drop
+`externalsecret-ghcr.yaml`, the `imagePullSecrets` entry and the health
+check on it in `ks.yaml`.
+
+## Network
+
+Namespace `eat-on-target` is Pod Security `restricted` with a default-deny
+Cilium policy. The only allow is ingress from the `envoy-external` proxies
+on 8080. The pods have no egress at all, not even DNS: the server makes no
+outbound calls at run time (spec section 3). The miss counter in a later
+phase adds one egress rule, to its database, and nothing else.
+
+To show that the server pod can reach nothing:
+
+```sh
+kubectl -n eat-on-target exec deploy/eat-on-target -- \
+  python -c "import socket; socket.create_connection(('1.1.1.1', 443), timeout=3)"
+```
+
+That times out. The same call from a pod in another namespace connects.
+
+## Logs
+
+No request bodies, IP addresses or header values are logged. The server
+writes one line per call:
+
+```text
+eat_on_target method=tools/call tool=rank_menu items=4 status=ok ms=31.2 trace=c6dcadaeae4c4fa2
+```
+
+Its access log is off, and so is nginx's.
+
+## Capacity
+
+Ryan decided on 2026-12-01 that capacity comes from scaling out, not
+from one replica. Measured on a dev box, one server process handles about
+20 twelve-item `rank_menu` calls a second, or about 50 twelve-item
+`find_dish_types` calls. At the 500m CPU limit a replica does roughly
+half that. HPA `eat-on-target` runs 2 to 6 replicas and scales out at 300%
+of the 100m request (60% of the limit). The Cloudflare rate limits keep
+traffic under what six replicas can serve.
+
+## Edge
+
+Cloudflare settings for the zone, made in the dashboard rather than here:
+
+- WAF managed rules on.
+- On `/mcp`, only GET and POST; request bodies at most 32 KB.
+- A global rate limit for the hostname, a tight per-IP limit, and a
+  looser one for the published Anthropic and OpenAI egress ranges.
+- Cache the static pages at the edge; never cache `/mcp`.
+
+## Updating
+
+The image workflow in `carpenike/eat-on-target` publishes
+`sha-<commit>` on every push to `main`. Pin tag and digest together in
+`helmrelease.yaml`; the server and the site move together because they
+share the pin.

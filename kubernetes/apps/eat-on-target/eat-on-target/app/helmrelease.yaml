@@ -1,0 +1,213 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/helm.toolkit.fluxcd.io/helmrelease_v2.json
+# Two Deployments from one image (carpenike/eat-on-target):
+#
+# - eat-on-target: the MCP server on /mcp. Stateless, no secrets, no
+#   egress. HPA eat-on-target scales it from 2 to 6 on CPU; replicas here
+#   is the floor Helm writes on an upgrade.
+# - eat-on-target-site: nginx serving the static pages at /. An init
+#   container copies /app/site out of the server image, so the pages and
+#   the server always come from the same commit, and / keeps working when
+#   the server is scaled to zero.
+#
+# Spec section 3: no request bodies, IPs or headers are logged. The server
+# logs one line per call (tool, item count, status, ms, trace id) and its
+# access log is off. nginx's access log is off for the same reason.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: eat-on-target
+spec:
+  chartRef:
+    kind: OCIRepository
+    name: eat-on-target
+  interval: 1h
+  values:
+    controllers:
+      eat-on-target:
+        replicas: 2
+        strategy: RollingUpdate
+        pod:
+          topologySpreadConstraints:
+            - maxSkew: 1
+              topologyKey: kubernetes.io/hostname
+              whenUnsatisfiable: ScheduleAnyway
+              labelSelector:
+                matchLabels:
+                  app.kubernetes.io/name: eat-on-target
+                  app.kubernetes.io/controller: eat-on-target
+        containers:
+          app:
+            image: &image
+              # Published from main, pinned by commit and digest.
+              # Renovate tracks it with the other ghcr.io/carpenike images.
+              repository: ghcr.io/carpenike/eat-on-target
+              tag: sha-0000000000000000000000000000000000000000@sha256:0000000000000000000000000000000000000000000000000000000000000000
+            env:
+              EOT_HOST: 0.0.0.0
+              EOT_PORT: "8080"
+              # Host values the server accepts (DNS-rebinding guard). The
+              # probes use /healthz, which skips the check.
+              EOT_ALLOWED_HOSTS: eatontarget.app
+            probes:
+              liveness: &probes
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /healthz
+                    port: 8080
+                  periodSeconds: 15
+                  timeoutSeconds: 3
+                  failureThreshold: 3
+              readiness: *probes
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /healthz
+                    port: 8080
+                  periodSeconds: 2
+                  failureThreshold: 30
+            securityContext: &securityContext
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop:
+                  - ALL
+            # Spec 9.1. Measured: about 60 MiB resident; a 12-item
+            # rank_menu costs about 40 ms of CPU. See docs/apps/eat-on-target.md.
+            resources:
+              requests:
+                cpu: 100m
+                memory: 128Mi
+              limits:
+                cpu: 500m
+                memory: 256Mi
+      site:
+        replicas: 2
+        strategy: RollingUpdate
+        annotations:
+          reloader.stakater.com/auto: "true"
+        pod:
+          # nginx-unprivileged owns its cache directories as uid 101.
+          securityContext:
+            runAsUser: 101
+            runAsGroup: 101
+        initContainers:
+          copy-site:
+            image: *image
+            command:
+              - cp
+              - -R
+              - /app/site/.
+              - /srv/
+            securityContext: *securityContext
+            resources:
+              requests:
+                cpu: 5m
+                memory: 16Mi
+              limits:
+                memory: 64Mi
+        containers:
+          app:
+            image:
+              repository: docker.io/nginxinc/nginx-unprivileged
+              # renovate: datasource=docker depName=docker.io/nginxinc/nginx-unprivileged
+              tag: 1.31.7-alpine3.24@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e
+            env:
+              NGINX_ENTRYPOINT_QUIET_LOGS: "1"
+            probes:
+              liveness: &siteProbes
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /healthz
+                    port: 8080
+                  periodSeconds: 30
+                  timeoutSeconds: 5
+                  failureThreshold: 3
+              readiness: *siteProbes
+            securityContext: *securityContext
+            resources:
+              requests:
+                cpu: 5m
+                memory: 16Mi
+              limits:
+                cpu: 200m
+                memory: 64Mi
+    defaultPodOptions:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      imagePullSecrets:
+        - name: ghcr-pull
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+    service:
+      app:
+        controller: eat-on-target
+        ports:
+          http:
+            port: 8080
+      site:
+        controller: site
+        ports:
+          http:
+            port: 8080
+    configMaps:
+      nginx:
+        data:
+          default.conf: |-
+            server {
+                listen 8080;
+                server_name _;
+                root /srv;
+                server_tokens off;
+                access_log off;
+
+                add_header X-Content-Type-Options nosniff always;
+                add_header Referrer-Policy no-referrer always;
+                add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
+                add_header Cache-Control "public, max-age=3600" always;
+
+                location = /healthz {
+                    default_type text/plain;
+                    return 200 "ok\n";
+                }
+
+                location / {
+                    limit_except GET { deny all; }
+                    try_files $uri $uri/ =404;
+                }
+
+                error_page 404 /404.html;
+            }
+    persistence:
+      nginx:
+        type: configMap
+        identifier: nginx
+        advancedMounts:
+          site:
+            app:
+              - path: /etc/nginx/conf.d/default.conf
+                subPath: default.conf
+                readOnly: true
+      site:
+        type: emptyDir
+        advancedMounts:
+          site:
+            copy-site:
+              - path: /srv
+            app:
+              - path: /srv
+                readOnly: true
+      tmp:
+        type: emptyDir
+        globalMounts:
+          - path: /tmp
