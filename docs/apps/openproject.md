@@ -201,8 +201,8 @@ the route.
 
 **Rotating a key:** change the field in 1Password. For `webhook_secret`,
 also bump `script-revision` in `webhook-job.yaml` so the Job stores the
-new key in OpenProject. The ExternalSecrets refresh every 12 hours, and
-Reloader restarts openproject-mcp.
+new key in OpenProject. Then force-sync the ExternalSecret (they read
+1Password only on a change), and Reloader restarts openproject-mcp.
 
 **Check it:**
 

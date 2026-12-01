@@ -748,8 +748,8 @@ Secret is never created, and the bot runs without an API server.
 
 ### Rotating the key
 
-Change `api_server_key` in 1Password. External Secrets picks it up within
-its 12h refresh; push it at once with
+Change `api_server_key` in 1Password. External Secrets reads it only when
+force-synced (`refreshPolicy: OnChange`), so push it with
 ([external-secrets.md](../platform/external-secrets.md)):
 
 ```sh
@@ -982,7 +982,8 @@ them). Expect `202 {"status": "accepted", ...}`.
 ### Rotating the secret
 
 Change `webhook_secret` in 1Password and give the sender the new value.
-External Secrets picks it up within its 12h refresh; push it at once with:
+External Secrets reads it only when force-synced
+(`refreshPolicy: OnChange`), so push it with:
 
 ```sh
 kubectl -n hermes-<bot> annotate externalsecret webhook force-sync="$(date +%s)" --overwrite
@@ -1607,8 +1608,8 @@ kubectl -n hermes-<bot> exec deploy/hermes-screen -- gh auth status
 ```
 
 Renew the Claude token by replacing its 1Password field (it lasts a
-year), then force-sync `claude-code-auth` (External Secrets otherwise
-takes up to 12h). The GitHub token renews itself. To rotate the App's
+year), then force-sync `claude-code-auth` (External Secrets reads it only
+when force-synced). The GitHub token renews itself. To rotate the App's
 private key, generate a new one, replace `github_app_key`, force-sync
 `github-app-key` and `claude-code-github`, then delete the old key on
 GitHub. The projected volume updates in place, with no restart.
@@ -1838,8 +1839,8 @@ auxiliary tasks with provider `auto` inherit the main model.
 ### Rotating the key
 
 Create a new key in Tavily, put it in `tavily_api_key`, then revoke the
-old one. External Secrets picks it up within its 12h refresh; push it at once
-with:
+old one. External Secrets reads it only when force-synced
+(`refreshPolicy: OnChange`), so push it with:
 
 ```sh
 kubectl -n hermes-<bot> annotate externalsecret tavily force-sync="$(date +%s)" --overwrite

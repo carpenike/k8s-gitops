@@ -37,6 +37,28 @@ spec:
     name: hermes
   interval: 1h
   timeout: 15m
+  # Every ExternalSecret the chart renders reads 1Password only when its
+  # manifest changes or it is force-synced (docs/platform/external-secrets.md),
+  # so the refreshInterval values below are unused. The chart has no
+  # refreshPolicy value, hence the patch. claude-code-github stays Periodic:
+  # its token comes from the GitHub App generator, not 1Password, and must
+  # be re-minted every 30 minutes.
+  postRenderers:
+    - kustomize:
+        patches:
+          - target:
+              kind: ExternalSecret
+            patch: |
+              - op: add
+                path: /spec/refreshPolicy
+                value: OnChange
+          - target:
+              kind: ExternalSecret
+              name: claude-code-github
+            patch: |
+              - op: replace
+                path: /spec/refreshPolicy
+                value: Periodic
   values:
     controllers:
       agent:

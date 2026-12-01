@@ -23,7 +23,7 @@ detail. `AGENTS.md` at the repo root is the instruction file for agents.
 | File | Contents |
 | --- | --- |
 | [gateway-auth.md](platform/gateway-auth.md) | Pocket ID login on the Envoy gateways, and how a route opts out |
-| [external-secrets.md](platform/external-secrets.md) | 1Password through External Secrets: rate limits, the 12h refresh, rotating with force-sync |
+| [external-secrets.md](platform/external-secrets.md) | 1Password through External Secrets: rate limits, read-on-change, rotating with force-sync |
 | [sops.md](platform/sops.md) | YubiKey decryption, and the age key Flux uses |
 | [tailscale.md](platform/tailscale.md) | Tailscale operator and the `home` subnet router to `envoy-internal`: tailnet policy, OAuth client, Grok Bot |
 | [multus.md](platform/multus.md) | Multus in front of Cilium, and the `vlan30` attachment |
