@@ -10,7 +10,7 @@
 #   the server always come from the same commit, and / keeps working when
 #   the server is scaled to zero.
 #
-# And one CronJob from the same image:
+# And two CronJobs from the same image:
 #
 # - eat-on-target-check-chains: spec 9.4, monthly. Fetches each chain's
 #   nutrition page once, hashes it, and opens a GitHub issue on
@@ -18,6 +18,8 @@
 #   touches the data files. The only pod here with a secret (a GitHub token
 #   with Issues read and write on that one repo) and the only one with
 #   egress (chain-check-egress in ciliumnetworkpolicy.yaml).
+# - eat-on-target-miss-retention: app spec 10.1, daily. Owns the miss
+#   counter's tables and rolls counts older than 30 days into totals.
 #
 # Spec section 3: no request bodies, IPs or headers are logged. The server
 # logs one line per call (tool, item count, status, ms, trace id) and its
@@ -58,6 +60,14 @@ spec:
               # Host values the server accepts (DNS-rebinding guard). The
               # probes use /healthz, which skips the check.
               EOT_ALLOWED_HOSTS: eatontarget.app
+              # Miss counter (app spec 10.1). Optional: without the secret
+              # the counter is off and the server runs as before.
+              EOT_MISS_DSN:
+                valueFrom:
+                  secretKeyRef:
+                    name: eat-on-target-db-writer
+                    key: dsn
+                    optional: true
             probes:
               liveness: &probes
                 enabled: true
@@ -180,6 +190,41 @@ spec:
                   secretKeyRef:
                     name: eat-on-target-chain-check
                     key: GITHUB_TOKEN
+            securityContext: *securityContext
+            resources:
+              requests:
+                cpu: 10m
+                memory: 64Mi
+              limits:
+                memory: 128Mi
+      miss-retention:
+        type: cronjob
+        cronjob:
+          # Daily, 03:41 local. Creates the tables and grants on a fresh
+          # database, then rolls counts older than 30 days into totals.
+          schedule: "41 3 * * *"
+          timeZone: America/New_York
+          concurrencyPolicy: Forbid
+          startingDeadlineSeconds: 86400
+          successfulJobsHistory: 1
+          failedJobsHistory: 3
+          backoffLimit: 2
+        pod:
+          restartPolicy: Never
+        containers:
+          app:
+            image: *image
+            command:
+              - python
+              - -m
+              - eat_on_target.miss_retention
+            env:
+              EOT_MISS_WRITER_ROLE: eot_writer
+              EOT_MISS_OWNER_DSN:
+                valueFrom:
+                  secretKeyRef:
+                    name: eat-on-target-db-owner
+                    key: dsn
             securityContext: *securityContext
             resources:
               requests:
