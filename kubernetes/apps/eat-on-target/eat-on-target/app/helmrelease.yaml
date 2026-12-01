@@ -92,9 +92,14 @@ spec:
           reloader.stakater.com/auto: "true"
         pod:
           # nginx-unprivileged owns its cache directories as uid 101.
+          # A controller's pod securityContext replaces the default one,
+          # so repeat what Pod Security "restricted" requires.
           securityContext:
+            runAsNonRoot: true
             runAsUser: 101
             runAsGroup: 101
+            seccompProfile:
+              type: RuntimeDefault
         initContainers:
           copy-site:
             image: *image
