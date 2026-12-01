@@ -60,14 +60,12 @@ spec:
               # Host values the server accepts (DNS-rebinding guard). The
               # probes use /healthz, which skips the check.
               EOT_ALLOWED_HOSTS: eatontarget.app
-              # Miss counter (app spec 10.1). Optional: without the secret
-              # the counter is off and the server runs as before.
-              EOT_MISS_DSN:
-                valueFrom:
-                  secretKeyRef:
-                    name: eat-on-target-db-writer
-                    key: dsn
-                    optional: true
+            # EOT_MISS_DSN only (app spec 10.1). Optional: until the
+            # Secret exists the counter is off and the server runs as before.
+            envFrom:
+              - secretRef:
+                  name: eat-on-target-miss-dsn
+                  optional: true
             probes:
               liveness: &probes
                 enabled: true

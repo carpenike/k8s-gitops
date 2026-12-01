@@ -53,10 +53,10 @@ from the routes; the tunnel ingress list and the
   `eot_owner` (owner, retention job) and `eot_writer` (the server: write
   misses, read totals). Passwords are fields `MISS_DB_OWNER_PASSWORD` and
   `MISS_DB_WRITER_PASSWORD` on 1Password item `eat-on-target`; Secrets
-  `eat-on-target-db-owner` and `eat-on-target-db-writer` also carry each
-  role's `dsn`. The server reads only `eat-on-target-db-writer/dsn`, as
-  `EOT_MISS_DSN`, and runs with the counter off while that Secret is
-  missing. `log_min_error_statement: panic` keeps statement text (menu
+  `eat-on-target-db-owner` (with the retention job's `dsn`) and
+  `eat-on-target-db-writer` feed CloudNativePG. The server reads only
+  Secret `eat-on-target-miss-dsn` (key `EOT_MISS_DSN`, via an optional
+  `envFrom`) and runs with the counter off while it is missing. `log_min_error_statement: panic` keeps statement text (menu
   strings) out of the database log.
 
 The app pods pull `ghcr.io/carpenike/eat-on-target` with Secret `ghcr-pull`
