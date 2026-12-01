@@ -1,53 +1,93 @@
 # LiteLLM
 
-The proxy that fronts cloud models. ADR 0006. Forge still serves
-`https://llm.holthome.net` until the cutover below. This cluster serves
-`https://litellm.holthome.net` on `envoy-internal` (`10.45.10.50`).
-`mikrotik-dns` publishes that name. The route has no parent on
-`envoy-external`, so Cloudflare does not publish it.
+The proxy that fronts cloud models. ADR 0006. This cluster serves
+`https://litellm.holthome.net` on `envoy-internal` (`10.45.10.50`), and
+`mikrotik-dns` publishes that name. Forge still serves
+`https://llm.holthome.net` until the cutover below moves that name here.
+The route has no parent on `envoy-external`, so Cloudflare publishes
+neither name.
 
 ## What Forge runs today
 
-Read from `carpenike/nix-config` `main`. `services.atriumForge.adoption.models`
-is true (`hosts/forge/atrium/adoption.nix`), so the adopted block in
-`hosts/forge/services/atrium-models.nix` is the live process.
+Read from `carpenike/nix-config` `main` on 2026-11-30.
+`hosts/forge/services/litellm.nix` with the factory module
+`modules/nixos/services/litellm/default.nix`. Atrium was retired on
+2026-11-08 and its code removed on 2026-11-17. `hosts/forge/atrium/` and
+`hosts/forge/services/atrium-models.nix` no longer exist, and no admission
+callback is loaded.
 
-- Unit `podman-litellm.service`, host network, `127.0.0.1:4100`.
-  The unadopted module would publish `127.0.0.1:4100` to container port
-  `4000` (`hosts/forge/services/litellm.nix`, because `4000` is TeslaMate).
-  Adoption sets `internalPort = 4100`, `listenAddress = 127.0.0.1`, and
-  `publishPort = false`. Caddy's `llm.holthome.net` vhost is LAN-only.
+- Unit `podman-litellm.service` on the default Podman bridge. The
+  container listens on `4000` and is published on `127.0.0.1:4100`,
+  because `4000` on Forge is TeslaMate. Caddy's `llm.holthome.net` vhost
+  is LAN-only and adds no login. The vhost also makes Forge's static
+  router record for `llm`.
 - Image `ghcr.io/berriai/litellm:v1.100.1` at digest
-  `sha256:a3715fa7ad8387941ab697259bd2881d68931657247a41984f90fae6d11c62bf`.
-  Atrium refuses any other image.
+  `sha256:a3715fa7ad8387941ab697259bd2881d68931657247a41984f90fae6d11c62bf`,
+  pinned in the host file. nix-config #1476 moved the module default to
+  `1.110.3`, but the host file overrides it, so Forge still runs v1.100.1.
 - Database `litellm` on Forge's local PostgreSQL 17, role `litellm`.
-- Dataset `tank/services/litellm` at `/var/lib/litellm`. Snapshots and
-  restic cover that dataset. The rows that matter are in PostgreSQL
-  (pgBackRest), not in the dataset. The dataset holds the generated salt
-  key.
-- In-process callback `atrium_admission.hook.admission`, fed by files from
-  `atrium-resolver`, `atrium-reconciler`, `atrium-model-policy.service`,
-  and `atrium-admission-settings.service`. The container requires those
-  units. `atrium-reconciler` requires `podman-litellm.service`.
-- Router settings forced by adoption: `num_retries = 0`, `max_fallbacks = 0`,
-  empty fallback lists. Host settings that remain: `simple-shuffle`,
-  `timeout = 600`. `turn_off_message_logging` is on.
+- Dataset `tank/services/litellm` at `/var/lib/litellm`. Snapshots,
+  syncoid and Restic job `service-litellm` cover it. The rows that matter
+  are in PostgreSQL (pgBackRest). The dataset holds the generated salt key.
+- `copilot/*` and `copilot-oai/*` use `http://host.containers.internal:4141`.
+  copilot-api stays on Forge at `https://copilot.holthome.net`.
 - Admin UI SSO is Pocket ID client `litellm`, callback
   `https://llm.holthome.net/sso/callback`, `PROXY_ADMIN_ID=ryan`.
-  API calls use virtual keys. Caddy does not add a second login.
-- `copilot/*` and `copilot-oai/*` use `http://127.0.0.1:4141` (adoption
-  maps `host.containers.internal` to loopback). copilot-api stays on Forge
-  at `https://copilot.holthome.net`.
 
-Open WebUI on Forge is disabled and talks to Azure directly. paperless-ai
-talks to Anthropic directly. Neither is a LiteLLM client.
+### Forge and the cluster compared
+
+| Setting | Forge | Cluster |
+| --- | --- | --- |
+| Image | v1.100.1 | 1.111.1 |
+| Azure models | `gpt-4o`, `gpt-5`, `gpt-5-chat`, `gpt-5-codex`, `gpt-5-pro`, `gpt-5.1`, `gpt-5.1-codex`, `o3-mini`, `text-embedding-3-small` on the retired `ryholt-simplechat-aifoundry` | `gpt-6.1-sol`, `gpt-6.1-terra`, `gpt-6-astra`, `gpt-6-luna`, `decision-1`, three `gpt-image-*` (below) |
+| `anthropic/*`, `gemini/*`, `openai/*`, `claude-opus`, `claude-sonnet`, `claude-haiku` | same | same |
+| `copilot/*`, `copilot-oai/*` | `host.containers.internal:4141` | `https://copilot.holthome.net` |
+| `num_retries` | 2 | 0 |
+| fallbacks | `max_fallbacks = 0` | `max_fallbacks: 0` and empty lists |
+| `callbacks` | none | `prometheus` |
+| `turn_off_message_logging` | unset | true |
+| `user_api_key_cache_ttl` | default, 60 | 3600 |
+| `store_model_in_db`, `proxy_batch_write_at`, `disable_error_logs`, pool limit 10, `request_timeout` 600, `drop_params`, `json_logs` | same | same |
+| Master key | sops `litellm/master_key` | 1Password `litellm` `master_key` |
+| Salt key | file `/var/lib/litellm/secrets/salt-key` | 1Password `litellm` `salt_key` |
+| Memory | 2G, reservation 1G | limit 2Gi, request 1Gi |
+
+The restored database moves forward. A dump from v1.100.1 restores
+into the cluster, and 1.111.1 runs its Prisma migrations on start. The
+reverse does not work: a cluster database cannot go back to v1.100.1.
+Rollback to Forge uses Forge's own database, which the cutover leaves
+alone.
+
+A Forge key restricted to one of the old Azure names cannot call that
+name here. Those names already fail on Forge, because the old resource
+answers 401.
+
+### Clients of `llm.holthome.net`
+
+Checked on 2026-11-30 in nix-config `main`, k8s-gitops `rebuild` and
+hass-config `main`.
+
+| Client | Where | What it uses | Change |
+| --- | --- | --- | --- |
+| Cluster apps: Hermes bots, Hindsight, Stemma, the key provisioner | `kubernetes/components/hermes-bot/app/helmrelease.yaml`, `kubernetes/apps/hermes-memory/hindsight/app/helmrelease.yaml`, `kubernetes/apps/stemma/stemma/app/helmrelease.yaml`, `kubernetes/apps/litellm/key-provisioner/template/job.yaml` | `http://litellm.litellm.svc.cluster.local:4000` | none; their keys are re-issued in step 7 |
+| Forge gatus and homepage | `hosts/forge/services/litellm.nix` | `127.0.0.1:4100` | removed with the Forge module |
+| Forge hermes-agent | `hosts/forge/services/hermes-agent.nix` | Anthropic directly | none |
+| paperless-ai | `hosts/forge/services/paperless-ai.nix` | Anthropic directly | none |
+| Open WebUI | `hosts/forge/services/open-webui.nix` | disabled | none |
+| mx-edge, rymac, other hosts | nix-config | nothing found | none |
+| Home Assistant | hass-config | no URL in the repo; `conversation.extended_openai_conversation`, `conversation.witty_and_insulting` and the LLM Vision provider are UI config entries | check in step 1 |
+| Claude Code and SDKs on workstations | outside the repos | `ANTHROPIC_BASE_URL=https://llm.holthome.net` or `base_url=https://llm.holthome.net/v1` | none; the name moves |
+
+Nothing in the three repositories calls `llm.holthome.net` by name. The
+cutover moves the name rather than the clients. That covers clients that
+are not in any repository, and the rollback is one DNS record.
 
 ## What this cluster runs
 
 Namespace `litellm`, chart `app-template` 5.3.0, image
-`ghcr.io/berriai/litellm:v1.106.6`. That is newer than the v1.100.1 digest
-Atrium qualified, so moving Atrium here needs Atrium to accept this image
-or a pin back to v1.100.1 for that cutover.
+`ghcr.io/berriai/litellm:1.111.1`. The route serves `litellm.holthome.net`
+and `llm.holthome.net`. The second name reaches this proxy only after the
+cutover deletes Forge's router record.
 
 The model list started as Forge's, with one address change: `copilot/*` and
 `copilot-oai/*` use `https://copilot.holthome.net` and
@@ -102,10 +142,6 @@ deployments on a second resource, `ryholt-foundry-eastus2-resource` (project
 `AZURE_FOUNDRY_EASTUS2_API_KEY`. They answer only on
 `/v1/images/generations` and `/v1/images/edits`, and the v1.106.6 cost map
 prices all three under their `azure/` names.
-
-The Atrium callback is absent. Importing it without the Nix-built package
-and the live publication files would crash the process. Atrium and Whiskey
-keep using Forge until that hook has a home.
 
 The route label is `gateway.holthome.net/auth: native`. A gateway Pocket ID
 redirect would reject bearer keys. The label covers the whole host,
@@ -218,170 +254,307 @@ that name.
 
 ## Cutover
 
-Do the dump and the secret reads on Forge. Do not change Forge's Nix or
-stop its container in this phase. The cluster copy is independent. Forge's
-database and dataset stay as the rollback.
+This moves the name `llm.holthome.net` from Forge to this proxy and
+replaces the cluster's database with a fresh copy of Forge's. Clients
+keep their URL and their keys. The window, from stopping Forge to the
+DNS flip, is about fifteen minutes. In that window `llm.holthome.net`
+answers 502, and the cluster apps' keys stop working between step 5 and
+step 7.
 
-### 1. Secrets
+Two pull requests take part:
 
-Create the 1Password item from the table above. Decrypt the sops values on
-a workstation that has the YubiKey. Read the salt file and the copilot-api
-key on Forge.
+- this repository: the `llm.${SECRET_DOMAIN}` hostname on the HTTPRoute
+  and this runbook. Merge it before the window. `mikrotik-dns` does not
+  take over the router's static `llm` record, so the hostname is inert
+  until step 8.
+- nix-config: "hand LiteLLM to the cluster and keep its data". Merge and
+  deploy it only in step 10.
 
-### 2. Wait until the new database exists
+Run the commands from a workstation with `kubectl`, `flux`, `op` (1Password
+CLI) and SSH to Forge. Secrets stay in shell variables, never in files or
+in a terminal log.
 
-After this branch is synced:
+### 1. Before the window
+
+1. Confirm the item. Vault `k8s-secrets`, item `litellm`, has every field
+   in the 1Password table above, and `litellm-env` is Ready:
+
+   ```sh
+   kubectl -n litellm get externalsecret litellm-env
+   ```
+
+2. Compare the keys with Forge without printing them. Each pair of hashes
+   must match. The module strips the newline when it reads the salt file,
+   so both sides strip it here:
+
+   ```sh
+   ssh forge 'sudo tr -d "\n" < /var/lib/litellm/secrets/salt-key | sha256sum'
+   op read 'op://k8s-secrets/litellm/salt_key' | tr -d '\n' | sha256sum
+
+   ssh forge 'sudo tr -d "\n" < /run/secrets/litellm/master_key | sha256sum'
+   op read 'op://k8s-secrets/litellm/master_key' | tr -d '\n' | sha256sum
+   ```
+
+   If `systemctl cat litellm-env` on Forge names another salt path, hash
+   that file. A salt mismatch makes every credential the restored rows
+   store unreadable: fix the 1Password field and wait for the
+   ExternalSecret before going on. A master key mismatch does not break
+   virtual keys (they are stored as hashes), but scripts that send Forge's
+   master key would fail; make the field match.
+
+3. Pick a test key. In Forge's Admin UI (`https://llm.holthome.net/ui`),
+   generate a key with alias `cutover-forge-test`, duration `1d`, models
+   `claude-haiku`. Keep its value in a shell variable `FORGE_TEST`. It is
+   created before the dump, so the dump carries it.
+
+4. Check Home Assistant's LLM config entries (Settings, Devices and
+   services: Extended OpenAI Conversation, the `witty_and_insulting`
+   agent's integration, LLM Vision). If any base URL is
+   `https://llm.holthome.net`, Home Assistant becomes a client of this
+   gateway. Its network policy allows `world` and no cluster pods, and the
+   envoy-internal address is a cluster endpoint, so that call would be
+   dropped after step 8. Change that entry's base URL to
+   `http://litellm.litellm.svc.cluster.local:4000/v1` and add an egress
+   rule to `kubernetes/apps/home-automation/home-assistant/app/ciliumnetworkpolicy.yaml`
+   before the window:
+
+   ```yaml
+   - toEndpoints:
+       - matchLabels:
+           k8s:io.kubernetes.pod.namespace: litellm
+           app.kubernetes.io/name: litellm
+     toPorts:
+       - ports:
+           - port: "4000"
+             protocol: TCP
+   ```
+
+   If no entry uses it, skip this.
+
+5. Merge this repository's pull request. Then check that the router still
+   holds one `llm` record, Forge's, and that `mikrotik-dns` did not add a
+   second:
+
+   ```sh
+   # On the router
+   /ip dns static print where name="llm.holthome.net"
+   ```
+
+   Through the gateway, the new name already reaches the cluster:
+
+   ```sh
+   curl -fsS --resolve llm.holthome.net:443:10.45.10.50 \
+     https://llm.holthome.net/health/liveliness
+   ```
+
+6. Silence `litellm-service-down` on Forge's Alertmanager for an hour.
+
+### 2. Stop Forge
+
+`systemctl mask --runtime` does not hold a NixOS unit. Block it with a
+drop-in, then stop it. PostgreSQL stays up.
 
 ```sh
-flux reconcile kustomization postgres17 -n cnpg-system --with-source
-flux reconcile kustomization litellm -n litellm --with-source
+ssh forge
+sudo mkdir -p /run/systemd/system/podman-litellm.service.d
+printf '[Unit]\nConditionPathExists=/nonexistent\n' | \
+  sudo tee /run/systemd/system/podman-litellm.service.d/99-cutover-block.conf
+sudo systemctl daemon-reload
+sudo systemctl stop podman-litellm.service
+sudo zfs snapshot tank/services/litellm@pre-cluster
+exit
 ```
 
-`litellm` stays pending until `postgres17` is Ready, which stays pending
-until item `litellm` exists.
+From here `llm.holthome.net` answers 502. No more writes reach Forge's
+database.
 
-### 3. Stop the new proxy before it migrates an empty database
-
-The HelmRelease starts Prisma against whatever is in `litellm`. Suspend it
-before restoring:
+### 3. Stop the cluster proxy
 
 ```sh
 flux suspend helmrelease litellm -n litellm
 kubectl -n litellm scale deploy/litellm --replicas=0
+kubectl -n litellm wait --for=delete pod -l app.kubernetes.io/name=litellm --timeout=120s
 ```
 
-If the pod already became Ready, it has migrated an empty database. The
-restore step drops that schema first.
+### 4. Dump both databases
 
-### 4. Copy the Forge database
-
-On Forge, as a read-only dump. PostgreSQL 17 is the server there. This
-does not stop `postgresql.service`.
+Forge's is the one that is restored. The cluster's is kept as the record
+of what ran here (its spend logs and the cluster app keys), and as the
+way back if step 6 fails.
 
 ```sh
 ssh forge 'sudo -u postgres pg_dump -Fc --no-owner --no-privileges -d litellm' \
-  > litellm.dump
+  > litellm-forge.dump
+ssh forge 'sudo -u postgres psql -d litellm -Atc "SELECT count(*) FROM \"LiteLLM_VerificationToken\""'
+
+primary=$(kubectl -n cnpg-system get pods -l cnpg.io/cluster=postgres17,cnpg.io/instanceRole=primary -o jsonpath='{.items[0].metadata.name}')
+kubectl -n cnpg-system exec "$primary" -- pg_dump -U postgres -Fc -d litellm > litellm-cluster.dump
 ```
 
-Copy it to the primary and restore. The primary pod is `postgres17-1`
-unless a failover renamed it (`kubectl -n cnpg-system get pods -l cnpg.io/instanceRole=primary`).
-Local peer auth inside the pod is user `postgres`.
+Note the token count. Keep both dumps on the workstation until the
+rollback window ends, then delete them: they hold key hashes and
+encrypted credentials.
+
+### 5. Restore Forge's database into postgres17
 
 ```sh
-primary=$(kubectl -n cnpg-system get pods -l cnpg.io/cluster=postgres17,cnpg.io/instanceRole=primary -o jsonpath='{.items[0].metadata.name}')
-kubectl -n cnpg-system cp litellm.dump "$primary":/tmp/litellm.dump
+kubectl -n cnpg-system cp litellm-forge.dump "$primary":/tmp/litellm.dump
 kubectl -n cnpg-system exec "$primary" -- psql -U postgres -d litellm -v ON_ERROR_STOP=1 -c \
   'DROP SCHEMA public CASCADE; CREATE SCHEMA public AUTHORIZATION litellm;'
-kubectl -n cnpg-system exec "$primary" -- pg_restore --no-owner --no-privileges --role=litellm --exit-on-error -d litellm /tmp/litellm.dump
+kubectl -n cnpg-system exec "$primary" -- pg_restore -U postgres --no-owner --no-privileges \
+  --role=litellm --exit-on-error -d litellm /tmp/litellm.dump
 kubectl -n cnpg-system exec "$primary" -- rm -f /tmp/litellm.dump
-rm -f litellm.dump
+kubectl -n cnpg-system exec "$primary" -- psql -U postgres -d litellm -Atc \
+  'SELECT count(*) FROM "LiteLLM_VerificationToken"'
 ```
 
-`pg_restore` may warn about `transaction_timeout` or a comment on the
-`postgres` role. A warning that does not abort is noise from the version
-gap between Forge's 17 package and image 17.9. `--exit-on-error` still
-fails the command on a real error. The salt key in 1Password must already
-be the Forge file before the next step.
+The count matches Forge's. `pg_restore` may warn about
+`transaction_timeout` or a comment on the `postgres` role. A warning that
+does not abort is noise from the version gap. `--exit-on-error` fails
+the command on a real error.
 
-### 5. Start and check
+### 6. Start the proxy and prove the keys
 
 ```sh
 flux resume helmrelease litellm -n litellm
-kubectl -n litellm rollout status deploy/litellm
-curl -fsS https://litellm.holthome.net/health/liveliness
+kubectl -n litellm rollout status deploy/litellm --timeout=10m
+kubectl -n litellm logs deploy/litellm | grep -iE 'migrat|decrypt|error' | head -50
 curl -fsS https://litellm.holthome.net/health/readiness
 ```
 
-Readiness JSON has `"db": "connected"`.
+The start runs Prisma's migrations from v1.100.1 to 1.111.1. Readiness
+JSON has `"db": "connected"`. A log line about decrypting a credential
+means the salt does not match: go back to step 1.2, or roll back.
 
-Create a throwaway key with the master key, then call the info route
-Atrium's resolver uses. Delete the throwaway key afterward.
+Then the Forge key, against the cluster:
 
 ```sh
-# MASTER is the 1Password master_key value, in the shell only.
-curl -fsS https://litellm.holthome.net/key/generate \
-  -H "Authorization: Bearer $MASTER" \
-  -H 'Content-Type: application/json' \
-  -d '{"key_alias":"cluster-cutover-test","duration":"1h","models":["openai/gpt-4o"]}'
-# TEST is the key field from that response.
-curl -fsS https://litellm.holthome.net/key/info \
-  -H "Authorization: Bearer $TEST"
+curl -fsS https://litellm.holthome.net/key/info -H "Authorization: Bearer $FORGE_TEST"
+curl -fsS https://litellm.holthome.net/v1/chat/completions \
+  -H "Authorization: Bearer $FORGE_TEST" -H 'Content-Type: application/json' \
+  -d '{"model":"claude-haiku","max_tokens":5,"messages":[{"role":"user","content":"ping"}]}'
 ```
 
-Then one completion with `$TEST` against a cheap model the key is allowed
-to call. A 200 from `/key/info` proves the restored virtual-key table.
-A completion proves provider env vars. copilot routes additionally need
-`https://copilot.holthome.net` to resolve from a pod. CoreDNS forwards to
-the node resolver. If that name fails, fix DNS before sending copilot
-traffic. Direct `anthropic/*`, `openai/*`, `gemini/*`, and the Azure names
-do not need it.
+A 200 from `/key/info` proves the restored key table. The completion
+proves the provider keys. Also check, with the master key in `$MASTER`
+(`op read 'op://k8s-secrets/litellm/master_key'`):
 
-Existing virtual keys from Forge work on this URL when the salt matches.
-Try one key that already exists, with `GET /key/info`, before telling
-anyone to switch.
+```sh
+curl -fsS https://litellm.holthome.net/model/info -H "Authorization: Bearer $MASTER" \
+  | jq -r '.data[] | "\(.model_name)\t\(.litellm_params.api_base // "")\t\(.model_info.db_model // false)"'
+curl -fsS https://litellm.holthome.net/v1/chat/completions \
+  -H "Authorization: Bearer $FORGE_TEST" -H 'Content-Type: application/json' \
+  -d '{"model":"copilot/claude-haiku-4.5","max_tokens":5,"messages":[{"role":"user","content":"ping"}]}'
+```
 
-### 6. Move clients that are not Atrium
+A model with `db_model` true came from Forge's database (added in the
+Admin UI), not from this file. Delete any that points at
+`ryholt-simplechat-aifoundry`. The copilot call proves a pod reaches
+`https://copilot.holthome.net`; use any id from copilot-api's
+`/v1/models` if that one is gone.
 
-Point Claude Code and other SDK users at `https://litellm.holthome.net`
-(`ANTHROPIC_BASE_URL`, or `base_url` `https://litellm.holthome.net/v1`).
-Leave `https://llm.holthome.net` on Forge. Atrium, the reconciler, and
-Whiskey still require that process and its admission hook. Whiskey's
-egress allowlist is `llm.holthome.net` (`fixedWhiskeyHosts` in
-`hosts/forge/services/atrium-adapters.nix`).
+### 7. Re-issue the cluster apps' keys
 
-### 7. Stop Forge only after the hook has a home
+The restore replaced the keys the provisioner issued here, so Hermes,
+Hindsight and Stemma hold keys this database does not know. The
+provisioner's own recovery handles that: with an unknown key in the
+Secret it generates a new one and patches the Secret, and Reloader
+restarts the consumers. The Jobs are immutable, so delete them and let
+Flux recreate them:
 
-This is a nix-config change. It is not in this repository, and it is not
-safe while `callbacks` includes `atrium_admission.hook.admission`.
+The consumers are each bot's `provision` Kustomization (namespace
+`hermes-<bot>`), `hindsight-litellm` and `stemma-litellm`.
 
-When the hook runs in the cluster pod, or when Ryan accepts a proxy
-without that hook:
+```sh
+kubectl -n litellm get jobs -l app.kubernetes.io/name=litellm-key-provisioner
+kubectl -n litellm delete job -l app.kubernetes.io/name=litellm-key-provisioner
+flux get kustomizations -A --no-header |
+  awk '$2 == "provision" || $2 ~ /-litellm$/ {print $1, $2}' |
+  while read -r ns name; do flux reconcile kustomization "$name" -n "$ns"; done
+kubectl -n litellm get jobs -l app.kubernetes.io/name=litellm-key-provisioner
+```
 
-1. `hosts/forge/atrium/runtime.nix`: set `endpoints.models` to
-   `https://litellm.holthome.net`.
-2. `hosts/forge/atrium/registry.nix`: set `deployments.litellm.endpoint`
-   to the same URL.
-3. `hosts/forge/services/atrium-adapters.nix`: add `litellm.holthome.net`
-   to `fixedWhiskeyHosts`.
-4. `hosts/forge/services/atrium-models.nix`: point the hosts entry and the
-   health URL at the new name, and drop `requires` / `after` on
-   `podman-litellm.service` from `atrium-reconciler` only once the
-   reconciler is talking to the cluster. Until then those edges keep the
-   Forge container up.
-5. `hosts/forge/services/litellm.nix`: set
-   `modules.services.litellm.enable = false`. Leave
-   `modules.storage.datasets.services.litellm` and the sanoid dataset
-   `tank/services/litellm` in place. Disabling the service removes the
-   container and the Caddy vhost. It does not destroy the ZFS dataset
-   unless that dataset block is also removed.
-6. Keep `/var/lib/litellm/secrets/salt-key` until a restore has been
-   proven and the 1Password field is known good. Then the container can
-   stay stopped.
+The second listing has the same Jobs as the first, each Complete. `kubectl -n hermes-chief logs deploy/hermes-chief`
+(and Hank, Hindsight, Stemma) shows no 401 after the restart.
 
-No draft pull request was opened on `carpenike/nix-config`. Applying that
-diff now stops the admission hook. The pull request tool for this
-repository cannot open it there.
+### 8. Move the name
+
+Delete Forge's static record on the router, then flush the cache:
+
+```sh
+# On the router
+/ip dns static remove [find name="llm.holthome.net" and !comment~"k8s"]
+/ip dns cache flush
+```
+
+Within a minute `mikrotik-dns` writes `llm` as an A record for
+`10.45.10.50`, with its `k8s.` TXT record:
+
+```sh
+dig +short llm.holthome.net @10.20.0.1
+curl -fsS https://llm.holthome.net/key/info -H "Authorization: Bearer $FORGE_TEST"
+```
+
+Clients that cached the old answer keep trying Forge until their cache
+expires. Forge answers 502 for them meanwhile.
+
+Sign in at `https://llm.holthome.net/ui`. The UI's SSO callback is
+`https://litellm.holthome.net/sso/callback` (`PROXY_BASE_URL`), already on
+the Pocket ID client, so the browser lands on that name.
+
+### 9. Clean up the test key
+
+```sh
+curl -fsS https://litellm.holthome.net/key/delete -H "Authorization: Bearer $MASTER" \
+  -H 'Content-Type: application/json' -d '{"key_aliases":["cutover-forge-test"]}'
+unset MASTER FORGE_TEST
+```
+
+### 10. Retire Forge's proxy
+
+Merge and deploy the nix-config change. It disables
+`modules.services.litellm`, which takes away the container, the Caddy
+vhost (and with it `llm` from `allCaddyDnsRecords`), the sops secrets, the
+alert, the gatus check and the homepage tile. It keeps the dataset,
+sanoid/syncoid and Restic job `service-litellm` under the same names, and
+the PostgreSQL provisioner never drops a database, so Forge's `litellm`
+database stays under pgBackRest. Then remove the drop-in:
+
+```sh
+ssh forge 'sudo rm -r /run/systemd/system/podman-litellm.service.d && sudo systemctl daemon-reload'
+```
+
+Remove `https://llm.holthome.net/sso/callback` from the Pocket ID client
+after the rollback week.
 
 ### Rollback
 
-Phase 6 is a client URL. Point those clients back at
-`https://llm.holthome.net`. Forge was never stopped.
+Before step 8, nothing has moved. Remove the drop-in on Forge and
+`systemctl start podman-litellm.service`. To put the cluster back as it
+was, restore `litellm-cluster.dump` the way step 5 restores Forge's, then
+re-run step 7 if the provisioner already ran.
 
-To drop the cluster copy:
+After step 8, before step 10:
 
-```sh
-flux suspend helmrelease litellm -n litellm
-```
+1. On Forge, remove the drop-in and start `podman-litellm.service`.
+2. Stop `mikrotik-dns` so it does not write the record back:
 
-Reverting this branch removes the proxy and, if `postgres17` is reverted
-with it, the cluster. `databaseReclaimPolicy: retain` keeps the database
-if only the `Database` object is deleted. The Forge database is untouched
-either way.
+   ```sh
+   flux suspend helmrelease mikrotik-dns -n network
+   kubectl -n network scale deploy/mikrotik-dns --replicas=0
+   ```
 
-Phase 7 rollback is the inverse Nix change: enable the module again, point
-the endpoints back at `https://llm.holthome.net`, and leave the dataset
-where it is. The salt file on the dataset is what a restored Forge
-container needs.
+3. On the router, remove the `llm` A record and its `k8s.` TXT record,
+   add Forge's static record back, and flush the cache.
+4. Remove `llm.${SECRET_DOMAIN}` from the HTTPRoute in a pull request.
+   After it is synced, `flux resume helmrelease mikrotik-dns -n network`.
+   The record is no longer desired, so `mikrotik-dns` leaves Forge's
+   alone.
+
+After step 10, revert the nix-config change first; the dataset and the
+database are where they were. Forge's database is as it was at step 2.
+Keys created and spend recorded on the cluster after the cutover are not
+in it.
 
 ## Virtual keys for cluster apps
 

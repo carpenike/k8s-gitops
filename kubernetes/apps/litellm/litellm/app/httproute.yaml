@@ -4,6 +4,9 @@
 # docs/platform/gateway-auth.md and docs/apps/litellm.md. The ReferenceGrant is what
 # lets pocket-id-exempt in namespace network select this route.
 # parentRefs is only envoy-internal. mikrotik-dns publishes that gateway.
+# llm is the name Forge served. mikrotik-dns does not take over the router's
+# static llm record, so this hostname changes nothing until that record is
+# deleted at cutover (docs/apps/litellm.md, "Cutover").
 # Timeouts match the proxy request_timeout of 600 seconds.
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
@@ -14,6 +17,7 @@ metadata:
 spec:
   hostnames:
     - litellm.${SECRET_DOMAIN}
+    - llm.${SECRET_DOMAIN}
   parentRefs:
     - name: envoy-internal
       namespace: network

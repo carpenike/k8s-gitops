@@ -1,0 +1,66 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/volsync.backube/replicationsource_v1alpha1.json
+# Offsite copy in Cloudflare R2, weekly, Sunday 04:45 UTC. The primary copy
+# is the -nas1 ReplicationSource on nas-1.
+# esphome-config only: the device YAMLs, includes, fonts and images, and
+# the dashboard's .esphome/ state. The build cache (esphome-cache) is not
+# backed up, as on Forge. Daily, matching Forge's 24-hour onsite RPO for
+# tank/services/esphome. copyMethod Snapshot reads a Ceph RBD snapshot, not
+# the live files. The mover runs as Forge's esphome ids, which own the files.
+apiVersion: volsync.backube/v1alpha1
+kind: ReplicationSource
+metadata:
+  name: esphome
+spec:
+  sourcePVC: esphome-config
+  trigger:
+    schedule: "45 4 * * 0"
+  restic:
+    copyMethod: Snapshot
+    repository: esphome-volsync
+    pruneIntervalDays: 7
+    cacheCapacity: 1Gi
+    volumeSnapshotClassName: csi-ceph-block
+    storageClassName: ceph-block
+    moverPodLabels:
+      app.kubernetes.io/name: esphome-volsync
+    moverSecurityContext:
+      runAsNonRoot: true
+      runAsUser: 969
+      runAsGroup: 963
+      fsGroup: 963
+      seccompProfile:
+        type: RuntimeDefault
+    retain:
+      weekly: 4
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/volsync.backube/replicationsource_v1alpha1.json
+# Primary copy on nas-1 (Garage), daily 03:45 UTC. See the R2 source above
+# for what is in it.
+apiVersion: volsync.backube/v1alpha1
+kind: ReplicationSource
+metadata:
+  name: esphome-nas1
+spec:
+  sourcePVC: esphome-config
+  trigger:
+    schedule: "45 3 * * *"
+  restic:
+    copyMethod: Snapshot
+    repository: esphome-volsync-nas1
+    pruneIntervalDays: 7
+    cacheCapacity: 1Gi
+    volumeSnapshotClassName: csi-ceph-block
+    storageClassName: ceph-block
+    moverPodLabels:
+      app.kubernetes.io/name: esphome-volsync
+    moverSecurityContext:
+      runAsNonRoot: true
+      runAsUser: 969
+      runAsGroup: 963
+      fsGroup: 963
+      seccompProfile:
+        type: RuntimeDefault
+    retain:
+      daily: 7
+      weekly: 4

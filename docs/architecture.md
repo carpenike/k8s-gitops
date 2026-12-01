@@ -49,9 +49,14 @@ Flux syncs `kubernetes/apps` from this GitHub repository. The branch in
 | Matrix | Tuwunel, `ryanholt.net`, external gateway (see [matrix.md](apps/matrix.md)) | v1.9.4 |
 | Mail | Stalwart: data on `postgres17`, blobs in Ceph RGW bucket `stalwart-blobs`, LoadBalancer `10.45.10.25` for SMTP and IMAP, internal gateway for the WebUI, accounts from Pocket ID, inbound from the internet through a Stalwart edge relay on Vultr over the tailnet, Bulwark webmail (see [mail.md](apps/mail.md), ADR 0013, 0014, 0015, 0017) | v1.1.0, Bulwark 1.21.1 |
 | Home automation | EMQX (one node), zigbee2mqtt, Z-Wave JS UI (USB stick on one sled) and Home Assistant (`vlan30` `10.30.0.32`, recorder on `postgres17`, config from hass-config by git-sync); shipped at replicas 0, moving from Forge (see [home-automation.md](apps/home-automation.md), ADR 0018) | EMQX 6.3.3, zigbee2mqtt 2.14.2, Z-Wave JS UI 11.27.0, Home Assistant 2026.10.1 |
+| AI gateway | LiteLLM, database on `postgres17`, internal gateway, one replica. Serves `litellm.<domain>`; takes `llm.<domain>` from Forge at cutover (see [litellm.md](apps/litellm.md), ADR 0006) | 1.111.1 |
+| ESPHome | Dashboard and firmware builder (`vlan30` `10.30.0.34`, Forge-only LoadBalancer `10.45.10.34` for Forge's fleet collector, route limited to Pocket ID group `automation`); shipped at replicas 0, moving from Forge (see [esphome.md](apps/esphome.md), ADR 0020) | 2026.10.2 |
+| Music | Music Assistant (`vlan30` `10.30.0.33`, Sonos discovery and the audio stream on VLAN 30, YouTube Music PO-token sidecar, SQLite library on Ceph RBD); shipped at replicas 0, moving from Forge (see [music-assistant.md](apps/music-assistant.md), ADR 0019) | 2.10.6 |
 | Agents | Hermes Agent, one `hermes-<bot>` namespace per bot: agent pod (runc) plus screen pod (`kata-qemu`), Matrix `@chief` (see [hermes.md](apps/hermes.md)) | v0.23.0 |
 | Website | `ryanholt.net` static site, nginx-unprivileged, external gateway (see [website.md](apps/website.md)) | 1.31.7 |
+| Camera relay | go2rtc in `home-automation` on `vlan30` `10.30.0.35`: Scrypted RTSP to WebRTC for Home Assistant's camera cards, config from an ExternalSecret, no volume; shipped at replicas 0, moving from Forge (see [go2rtc.md](apps/go2rtc.md), ADR 0021) | 1.9.14 |
 | Food inventory | Grocy, moving off Forge, SQLite on Ceph RBD, internal gateway with a per-person Pocket ID identity header, one replica. Waits for the Forge copy before it starts (see [grocy.md](apps/grocy.md)) | LinuxServer.io `v4.7.1-ls352` |
+| Car telemetry | TeslaMate, moving off Forge: database `teslamate` on `postgres17` (restored from Forge at cutover), MQTT to EMQX, internal gateway limited to Pocket ID `admins`, dashboards in Grafana; shipped at replicas 0 (see [teslamate.md](apps/teslamate.md)) | 4.4.0 |
 | Workout log | replog, moving off Forge, SQLite on Ceph RBD, public gateway, one replica. Merging does not move the name off Forge (see [replog.md](apps/replog.md)) | `sha-7f52207d2a05d806981852e34752b68fa43986b3` |
 | Eat On Target | Public MCP server and landing page at `eatontarget.app`, external gateway, no egress, 2 to 6 replicas (see [eat-on-target.md](apps/eat-on-target.md)) | `sha-e30346774cd74fa8f2bc552889bb90c07bb8a012` |
 
@@ -91,7 +96,9 @@ VLAN themselves. The phones are on VLAN 30. Cameras are on VLAN 50
 is `10.30.0.1`. Scrypted's address is `10.30.0.31/16`, which has to stay
 outside the wireless DHCP pool `10.30.100.0/24`. The app is
 `kubernetes/apps/scrypted`. ADR 0008 and [scrypted.md](apps/scrypted.md).
-Home Assistant's address is `10.30.0.32/16` (ADR 0018).
+Home Assistant's address is `10.30.0.32/16` (ADR 0018). Music Assistant's
+is `10.30.0.33/16` (ADR 0019), ESPHome's `10.30.0.34/16` (ADR 0020), and
+go2rtc's `10.30.0.35/16`, its WebRTC candidate for the phones (ADR 0021).
 Cilium `cni.exclusive` is false
 and `devices` stays `ens1f0`. See [multus.md](platform/multus.md) and ADR 0007.
 
@@ -239,6 +246,9 @@ the November 2026 sled-1 frame errors.
 Plex, transcode, and Pocket ID stay on Forge. Home automation (Home
 Assistant, zigbee2mqtt, Z-Wave JS UI with its USB stick, and EMQX) is
 moving here, ADR 0018 and [home-automation.md](apps/home-automation.md).
+Music Assistant, the ESPHome dashboard and go2rtc are moving with it, ADRs
+0019, 0020 and 0021 ([music-assistant.md](apps/music-assistant.md),
+[esphome.md](apps/esphome.md), [go2rtc.md](apps/go2rtc.md)).
 Scrypted runs here and reaches the cameras on VLAN 50 from its
 VLAN 30 address. ADR 0008. The NAS boxes serve files and backups. They
 are not Kubernetes nodes. Garage on the backup NAS is a NixOS change,

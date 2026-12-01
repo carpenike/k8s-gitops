@@ -5,6 +5,13 @@ ADR 0018. Namespace `home-automation`. Every controller ships at
 `replicas: 0`; each cutover below sets one to 1 in its own pull request.
 Until then Forge serves all four.
 
+go2rtc, the camera relay behind the dashboards' WebRTC cards, runs in
+the same namespace and has its own page: [go2rtc.md](go2rtc.md).
+The ESPHome dashboard shares the namespace and has its own guide and
+cutover: [esphome.md](esphome.md).
+Music Assistant also runs here, on VLAN 30 for the Sonos players:
+[music-assistant.md](music-assistant.md).
+
 | App | Image | Volume | Route (`envoy-internal`) | Login |
 | --- | --- | --- | --- | --- |
 | EMQX | `emqx/emqx` 6.3.3 | `emqx-data` 2Gi | `emqx.${SECRET_DOMAIN}` (dashboard) | EMQX's own (label `app`) |
@@ -32,7 +39,9 @@ retained set.
   still on Forge through it, including the cluster Scrypted's
   `mqtt-forward` sidecar, which dials Forge. Point that sidecar at
   `emqx.home-automation.svc:1883` later, and delete `emqx-forge` when the
-  last Forge client moves.
+  last Forge client moves. TeslaMate connects to `emqx` directly once it
+  moves ([teslamate.md](teslamate.md)); its namespace is in the broker's
+  policy.
 - **zigbee2mqtt** reaches the coordinator at `10.30.100.183:6638` from
   `eth0`, routed, as Forge did.
 - **Z-Wave JS UI** runs on the sled with the stick (NFD label

@@ -1,0 +1,54 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
+# eth0 only: the VLAN 30 interface (net1, macvlan) is outside Cilium. The
+# dashboard binds eth0 only (--host eth0 in the HelmRelease), so 6052 is not
+# open on 10.30.0.34; mDNS and the device connections use net1.
+#
+# In: 6052 from envoy-internal (people, after the Pocket ID login and the
+# `automation` group check in httproute.yaml) and from Forge through the
+# esphome-forge LoadBalancer (seen as world, or as a node when the
+# LoadBalancer path SNATs), for the fleet collector's /devices.
+# Out: DNS, and `world`: PlatformIO, the ESP-IDF and Arduino toolchains,
+# PyPI and GitHub for builds and external_components, and the devices
+# themselves when they are reached by routed unicast. No other pod.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: esphome
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: esphome
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: network
+            gateway.envoyproxy.io/owning-gateway-name: envoy-internal
+      toPorts:
+        - ports:
+            - port: "6052"
+              protocol: TCP
+    - fromCIDRSet:
+        - cidr: 10.20.0.30/32
+      toPorts:
+        - ports:
+            - port: "6052"
+              protocol: TCP
+    - fromEntities:
+        - remote-node
+        - host
+      toPorts:
+        - ports:
+            - port: "6052"
+              protocol: TCP
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+    - toEntities:
+        - world
