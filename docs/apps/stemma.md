@@ -10,7 +10,7 @@ which list what the app expects from a deployment, are in that repository.
 ## What runs
 
 Namespace `stemma`, chart `app-template` 5.3.0, image
-`ghcr.io/carpenike/stemma`, pinned by tag and digest to stemma main `68dc432` (#6). The image is built by
+`ghcr.io/carpenike/stemma`, pinned by tag and digest to stemma main `e461661` (#7). The image is built by
 the stemma repository's `.github/workflows/image.yml` on the
 `stemma-k8s-build` runners ([actions-runners.md](../platform/actions-runners.md)).
 
@@ -82,6 +82,15 @@ kubectl -n stemma exec deploy/stemma-worker -- stemma pass-b I231
 
 Each command prints counts only, never names. Then sign in at the owner
 host with the owner token and review the proposals.
+
+The direct line and quest routes read from a home person. Set it once, as
+the `stemma_owner` role, with the person's GEDCOM id:
+
+```sql
+insert into site_setting (key, value) values ('home_person', '<GEDCOM id>');
+```
+
+Migration `0004_quests` (stemma #7) runs in the `migrate` init container.
 
 ## Not done yet
 
