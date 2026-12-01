@@ -289,7 +289,8 @@ upstream keys, one field per upstream and person, named
 To give someone a per-user key:
 1. Add them to `HOMELAB_MCP_USERS` in the HelmRelease.
 2. Add the field to the item. The ExternalSecret extracts every field, so
-   nothing else changes; force-sync it to skip the 12h wait. Every field of
+   nothing else changes; force-sync it, since it is read
+   only on a change (`refreshPolicy: OnChange`). Every field of
    the item becomes a file there, so keep only credentials in it, and no two
    fields with the same label (the provider refuses those).
 

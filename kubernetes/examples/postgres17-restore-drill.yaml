@@ -15,7 +15,7 @@ metadata:
   name: postgres17-r2
   namespace: postgres17-drill
 spec:
-  refreshInterval: 12h
+  refreshPolicy: OnChange
   secretStoreRef:
     kind: ClusterSecretStore
     name: onepassword
