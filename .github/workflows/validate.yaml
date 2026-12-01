@@ -38,6 +38,11 @@ jobs:
       - name: Reject unencrypted sops files
         run: bash scripts/check-sops-encrypted.sh
 
+      # 1Password allows 1,000 reads a day for the whole account; a timer on
+      # every ExternalSecret spends it (docs/platform/external-secrets.md).
+      - name: ExternalSecrets read on change only
+        run: bash scripts/check-eso-refresh.sh
+
       # Relative Markdown links, their anchors, and docs/*.md paths named in
       # manifests. Web links are not fetched.
       - name: Check doc links
