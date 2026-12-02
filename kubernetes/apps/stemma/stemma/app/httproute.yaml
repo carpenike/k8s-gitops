@@ -6,7 +6,7 @@
 #
 # One login per route (docs/platform/gateway-auth.md): Stemma has its own
 # Pocket ID client (`stemma`, Stemma build step 9), so the route is labelled
-# native. The public host and the MCP port are not routed yet.
+# native. The MCP port is not routed. The public host is route stemma-public.
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
@@ -24,6 +24,29 @@ spec:
         - name: stemma
           port: 8081
 ---
+# The public host (Stemma build step 10; Ryan, 1 Dec 2026): the family tree
+# site at family.<zone>, on envoy-external, so Cloudflare DNS publishes a
+# proxied name and the tunnel carries it. It goes to the public web workload
+# only, which holds no owner role, no originals bucket and no MCP. Signed
+# out, it serves the prebuilt pages; Stemma's own Pocket ID client signs in
+# family members, so the route is native.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: stemma-public
+  labels:
+    gateway.holthome.net/auth: native
+spec:
+  hostnames:
+    - family.${SECRET_DOMAIN}
+  parentRefs:
+    - name: envoy-external
+      namespace: network
+  rules:
+    - backendRefs:
+        - name: stemma-web
+          port: 8080
+---
 apiVersion: gateway.networking.k8s.io/v1beta1
 kind: ReferenceGrant
 metadata:
@@ -37,3 +60,6 @@ spec:
     - group: gateway.networking.k8s.io
       kind: HTTPRoute
       name: stemma
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: stemma-public

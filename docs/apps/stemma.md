@@ -10,7 +10,7 @@ which list what the app expects from a deployment, are in that repository.
 ## What runs
 
 Namespace `stemma`, chart `app-template` 5.3.0, image
-`ghcr.io/carpenike/stemma`, pinned by tag and digest to stemma main `c22aeb5` (#9). The image is built by
+`ghcr.io/carpenike/stemma`, pinned by tag and digest to stemma main `3063c82` (#10). The image is built by
 the stemma repository's `.github/workflows/image.yml` on the
 `stemma-k8s-build` runners ([actions-runners.md](../platform/actions-runners.md)).
 
@@ -18,13 +18,19 @@ the stemma repository's `.github/workflows/image.yml` on the
 | --- | --- | --- | --- |
 | `stemma` | Deployment, 1 replica | Init container `migrate` (`stemma migrate`), then the api. The owner host (review queue) on 8081 is the only port in the Service | `stemma-migrator` (init only); `stemma-api`: seven DSNs, Pocket ID client secret, cookie secret |
 | `worker` | Deployment, 1 replica | Waits for `kubectl exec`. Imports and Pass B run here | `stemma-worker`: seven DSNs; `litellm`: the LiteLLM virtual key as `ANTHROPIC_API_KEY` |
+| `web` | Deployment, 1 replica | `STEMMA_SERVE=public`: the public host on 8080. Signed out, the prebuilt pages from `stemma-public-site`; signed in, the live pages at household or family tier | `stemma-web`: four DSNs (public, household, family, auth), Pocket ID client secret, cookie secret |
+| `export` | CronJob, hourly at :17 | `stemma export-public`: rebuilds the public site into `stemma-public-site` through the public role. Refuses the whole run, writing nothing, if a page would name a living person or carry a raw note | `stemma-worker` |
 
-Both mount Rook's `stemma-originals` Secret for the bucket.
+`stemma` and `worker` mount Rook's `stemma-originals` Secret for that bucket.
+`web`, `export` and `worker` read `stemma-public-site`'s keys as
+`SITE_S3_ACCESS_KEY_ID` and `SITE_S3_SECRET_ACCESS_KEY`. `web` never gets
+the originals keys, the owner role or MCP.
 
 | Storage | What |
 | --- | --- |
 | Database `stemma` on postgres17 | Every fact. Roles in [postgres17.md](../platform/postgres17.md#stemma) |
 | ObjectBucketClaim `stemma-originals` (`ceph-bucket`) | Every imported file, keyed by content hash. Flux never prunes it |
+| ObjectBucketClaim `stemma-public-site` (`ceph-bucket`) | The prebuilt public site. Rebuilt by every export, so it may be pruned |
 | PVC `stemma-intake` (`ceph-filesystem`, RWX, 20Gi) | The intake folder, mounted at `/intake` in the worker only. Nothing permanent |
 
 ## Network
@@ -34,12 +40,20 @@ Both mount Rook's `stemma-originals` Secret for the bucket.
   own Pocket ID client, `stemma`, so its login is the only one
   ([gateway-auth.md](../platform/gateway-auth.md)). Only the Pocket ID group
   `stemma-owner` can sign in to this host.
-- The public host and the MCP port (8082) are not routed yet.
+- HTTPRoute `stemma-public` on `envoy-external`, host `family.<cluster zone>`
+  (Ryan, 1 Dec 2026), to `stemma-web` port 8080. Cloudflare DNS publishes a
+  proxied name and the tunnel carries it. Label `native`: the same Pocket ID
+  client signs family members in (`stemma-owner` and `stemma-family`, at the
+  family tier); the client has this host's callback too.
+- The MCP port (8082) is not routed.
 - Default deny (`ciliumnetworkpolicy.yaml`). The api's policy,
   `stemma-api`, is in the HelmRelease (`rawResources`) because its
   `toFQDNs` name uses `${SECRET_DOMAIN}`: it takes 8081 from
   `envoy-internal` only and reaches DNS, postgres17, the Ceph object
-  gateway, and Pocket ID on 443. The worker takes nothing in and reaches the same, plus LiteLLM
+  gateway, and Pocket ID on 443. The public workload's policy,
+  `stemma-web`, is there too: 8080 from `envoy-external` only, and the
+  same egress. The export CronJob (`stemma-export`) takes nothing in and
+  reaches DNS, postgres17 and the object gateway. The worker takes nothing in and reaches the same, plus LiteLLM
   on 4000. Only the worker reaches a model API, as the spec requires, and
   only through LiteLLM.
 
