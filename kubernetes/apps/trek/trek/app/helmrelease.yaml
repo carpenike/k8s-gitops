@@ -167,12 +167,17 @@ spec:
           apiVersion: cilium.io/v2
           kind: CiliumNetworkPolicy
           # In: 3000 from envoy-internal only. Probes come from the kubelet.
-          # Out: DNS; Pocket ID; and the public APIs TREK's features call
-          # from the server (weather, geocoding, POIs, routing, Wikipedia
-          # photos, currency, holidays, disaster alerts, transit). Each is
-          # named; nothing else on the internet is reachable, and no
-          # private address is (TREK's own SSRF guard blocks RFC-1918 too).
-          # Map tiles load in the browser, not here.
+          # Out: DNS, Pocket ID, and the public internet on 80 and 443,
+          # with every private, CGNAT and link-local range excluded (the same
+          # shape as the VolSync movers). A named allowlist broke real
+          # features: Unsplash cover search, link previews in trip chat and
+          # place-website enrichment fetch whatever host the user picks.
+          # TREK's own SSRF guard also refuses private addresses
+          # (ALLOW_INTERNAL_NETWORK stays unset). liketrek.com is blocked by
+          # configuration, not here: TREK_SERVICES=off and
+          # TREK_PLACES_ENABLED=false stop every call to it, and Cilium
+          # cannot deny a DNS name inside an allowed CIDR.
+          # See docs/apps/trek.md.
           spec:
             endpointSelector:
               matchLabels:
@@ -199,28 +204,25 @@ spec:
                     rules:
                       dns:
                         - matchPattern: "*"
+              # Pocket ID resolves to a LAN address, which the CIDR rule
+              # below excludes.
               - toFQDNs:
                   - matchName: id.${SECRET_DOMAIN}
-                  # Weather and climate (Open-Meteo)
-                  - matchName: api.open-meteo.com
-                  - matchName: archive-api.open-meteo.com
-                  # Geocoding, POIs and routing (OpenStreetMap, FOSSGIS)
-                  - matchName: nominatim.openstreetmap.org
-                  - matchName: overpass-api.de
-                  - matchName: routing.openstreetmap.de
-                  - matchName: valhalla1.openstreetmap.de
-                  # Place photos and descriptions
-                  - matchPattern: "*.wikipedia.org"
-                  - matchName: www.wikidata.org
-                  - matchName: commons.wikimedia.org
-                  - matchName: upload.wikimedia.org
-                  # Currency, public holidays, disaster alerts, transit
-                  - matchName: api.frankfurter.dev
-                  - matchName: openholidaysapi.org
-                  - matchName: nagerholidays.com
-                  - matchName: www.gdacs.org
-                  - matchName: api.transitous.org
                 toPorts:
                   - ports:
                       - port: "443"
+                        protocol: TCP
+              - toCIDRSet:
+                  - cidr: 0.0.0.0/0
+                    except:
+                      - 10.0.0.0/8
+                      - 100.64.0.0/10
+                      - 169.254.0.0/16
+                      - 172.16.0.0/12
+                      - 192.168.0.0/16
+                toPorts:
+                  - ports:
+                      - port: "443"
+                        protocol: TCP
+                      - port: "80"
                         protocol: TCP
