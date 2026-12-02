@@ -77,29 +77,39 @@ Upstream defaults, and what is set here:
 | Plugins on, from a registry on `raw.githubusercontent.com` | `TREK_PLUGINS_ENABLED=false` | No code beyond the pinned image runs in the pod |
 
 No analytics or telemetry SDK was found. The admin page checks GitHub
-releases from the server. The network policy doesn't allow that call,
-so the check fails quietly. Renovate does the updating.
+releases from the server. Renovate does the updating.
 
 The pod's CiliumNetworkPolicy, inside the HelmRelease's `rawResources`,
 allows these and nothing else:
 
 - In: port 3000, from `envoy-internal` only.
-- Out: DNS, `id.holthome.net`, and named public APIs on 443, each of
-  which a feature calls from the server:
-  - Open-Meteo for weather.
-  - Nominatim, Overpass and FOSSGIS OSRM/Valhalla for geocoding, POIs
-    and routing.
-  - Wikipedia, Wikidata and Wikimedia Commons for place photos.
-  - Frankfurter for currency.
-  - OpenHolidays and Nager for holidays.
-  - GDACS for disaster alerts.
-  - Transitous for transit.
+- Out: DNS, `id.holthome.net`, and the public internet on 80 and 443.
+  Private, CGNAT and link-local ranges are excluded.
 
-Some features need an API key and stay unconfigured, so they don't
-work here: Google Places, Unsplash, Mapbox, the AI parsers
-(OpenAI/Anthropic/Groq/OpenRouter), and ntfy. To turn one on, add its
-host to the policy and its key to item `trek`. Map tiles load in the
-browser, so they don't depend on the pod's egress.
+The first deploy allowed a named list of public APIs instead. That
+broke features that fetch whatever host the user picks, so on 2 Dec
+2026 the policy was widened. The broken features were:
+
+- Unsplash cover search (`unsplash.com`, `api.unsplash.com`,
+  `images.unsplash.com`).
+- Link previews in trip chat.
+- Enrichment of a place from its own website.
+
+The cost of the wider policy is that liketrek.com is now blocked by
+configuration (the table above), not by the network. Cilium cannot
+deny a DNS name inside an allowed CIDR.
+
+Unsplash works without a key: TREK falls back to Unsplash's web
+endpoint. That endpoint refuses some datacenter addresses, but not a
+home connection. A key from unsplash.com/developers (free, 50
+requests an hour) uses the official API. Paste it in TREK's admin
+panel (stored encrypted in the database), or set `UNSPLASH_ACCESS_KEY`
+from item `trek`.
+
+Features that need a key and have none configured: Google Places,
+Mapbox, the AI parsers (OpenAI/Anthropic/Groq/OpenRouter), and ntfy.
+Map tiles load in the browser, so they don't depend on the pod's
+egress.
 
 TREK's own SSRF guard (`server/src/utils/ssrfGuard.ts`) blocks loopback,
 link-local, metadata and RFC-1918 addresses. `ALLOW_INTERNAL_NETWORK`
