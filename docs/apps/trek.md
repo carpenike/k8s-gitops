@@ -49,8 +49,9 @@ The sign-in settings are:
    - Name `trek`, client id `trek`, confidential (public client off), PKCE on.
    - Callback URL `https://travel.holthome.net/api/auth/oidc/callback`.
    - Logout callback `https://travel.holthome.net/**`.
-   - Allowed groups: `home`, plus `admins` if that group isn't already
-     a subset of `home`.
+   - Allowed groups: `family`, the household group that replog uses.
+     Done 2 Dec 2026 on Pocket ID 2.18, which returns the client secret
+     once, in the create response.
 2. In 1Password vault `k8s-secrets`, create item `trek` with field
    `oidc_client_secret`.
 
