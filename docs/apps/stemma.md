@@ -36,7 +36,7 @@ the originals keys, the owner role or MCP.
 ## Network
 
 - HTTPRoute `stemma` on `envoy-internal`, host `stemma.<cluster zone>`,
-  to port 8081. Label `gateway.holthome.net/auth: native`: Stemma has its
+  to Service `stemma-app` port 8081. Label `gateway.holthome.net/auth: native`: Stemma has its
   own Pocket ID client, `stemma`, so its login is the only one
   ([gateway-auth.md](../platform/gateway-auth.md)). Only the Pocket ID group
   `stemma-owner` can sign in to this host.

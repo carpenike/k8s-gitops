@@ -21,7 +21,9 @@ spec:
       namespace: network
   rules:
     - backendRefs:
-        - name: stemma
+        # app-template names each Service after its key once the release has
+        # two (app and web), so the owner host's Service is stemma-app.
+        - name: stemma-app
           port: 8081
 ---
 # The public host (Stemma build step 10; Ryan, 1 Dec 2026): the family tree
