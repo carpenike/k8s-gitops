@@ -58,6 +58,7 @@ Flux syncs `kubernetes/apps` from this GitHub repository. The branch in
 | Food inventory | Grocy, moving off Forge, SQLite on Ceph RBD, internal gateway with a per-person Pocket ID identity header, one replica. Waits for the Forge copy before it starts (see [grocy.md](apps/grocy.md)) | LinuxServer.io `v4.7.1-ls352` |
 | Car telemetry | TeslaMate, moved off Forge: database `teslamate` on `postgres17` (restored from Forge at cutover), MQTT to EMQX, internal gateway limited to Pocket ID `admins`, dashboards in Grafana (see [teslamate.md](apps/teslamate.md)) | 4.4.0 |
 | Workout log | replog, moving off Forge, SQLite on Ceph RBD, public gateway, one replica. Merging does not move the name off Forge (see [replog.md](apps/replog.md)) | `sha-8b2a9d78ef992f6c4f8910658ef37b5fa93f7b8a` |
+| Trip planner | TREK (third-party), SQLite on Ceph RBD, internal gateway at `travel.<domain>`, its own Pocket ID client, liketrek.com services off, egress to named public APIs only (see [trek.md](apps/trek.md)) | 5.2.2 |
 | Eat On Target | Public MCP server and landing page at `eatontarget.app`, external gateway, no egress, 2 to 6 replicas (see [eat-on-target.md](apps/eat-on-target.md)) | `sha-4c70705800a410bedd5324fd88b24ffe0e7bf4aa` |
 
 Chart tags that the plan did not name (spegel, CoreDNS, metrics-server,

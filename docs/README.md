@@ -59,6 +59,7 @@ Node config and first install are next to the files they describe:
 | [grocy.md](apps/grocy.md) | Grocy food inventory, moved from Forge: per-person Pocket ID login, the copy, and the homelab-mcp tools |
 | [teslamate.md](apps/teslamate.md) | TeslaMate car logger, moved from Forge: its database restore into postgres17, the encryption key, Grafana dashboards |
 | [replog.md](apps/replog.md) | Family workout log, moved from Forge, public at `replog.` |
+| [trek.md](apps/trek.md) | TREK trip planner at `travel.`: security review, Pocket ID client, egress, backups |
 | [website.md](apps/website.md) | The `ryanholt.net` static site, and how it shares the apex with Matrix |
 | [eat-on-target.md](apps/eat-on-target.md) | Eat On Target, the public MCP server and landing page at `eatontarget.app` |
 
