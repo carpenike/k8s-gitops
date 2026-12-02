@@ -66,6 +66,25 @@ spec:
             description: >-
               nixos-upgrade.service is in the failed state. The edge keeps its
               current system; `journalctl -u nixos-upgrade` on mx-edge says why.
+        - alert: MailEdgeTailscaleRestarted
+          # nix-config hosts/mx-edge/tailscale-watchdog.nix restarts
+          # tailscaled when the edge cannot reach 10.45.10.25:2525 and the
+          # subnet router serving that route does not answer tailscale ping
+          # (2026-12-02: the router was in tailscaled's netmap but not in
+          # WireGuard). Each restart is one tailnet blip; repeats mean it
+          # is not fixing the cause.
+          expr: increase(tailscale_watchdog_restarts_total{job="mx-edge-node"}[1h]) > 0
+          labels:
+            severity: warning
+          annotations:
+            summary: The mail edge restarted tailscaled to recover its route to the cluster
+            description: >-
+              mx-edge's tailscale-watchdog found the route to the cluster's
+              smtp-edge (10.45.10.25:2525) dead and restarted tailscaled.
+              Inbound mail held on the edge goes out on its next retry.
+              `journalctl -u tailscale-watchdog -u tailscaled` on mx-edge shows
+              why; if it repeats, check `tailscale status` there and the
+              Connector's subnet routers in namespace tailscale.
         - alert: MailEdgeDiskFilling
           expr: |
             node_filesystem_avail_bytes{job="mx-edge-node",mountpoint="/"}
@@ -111,7 +130,10 @@ spec:
             description: >-
               Inbound mail is queued on the edge. Check that the cluster's
               Stalwart is up and that the edge reaches 10.45.10.25:2525 over
-              the tailnet (nc -vz from the VM).
+              the tailnet (nc -vz from the VM). If tailscaled there logs "in
+              netmap but unknown to WireGuard", restart it; tailscale-watchdog
+              does that within about 6 minutes unless it restarted in the
+              last 30 (`journalctl -u tailscale-watchdog`).
         - alert: MailDeliveryRetrying
           # Retries per hour. The edge's baseline is up to about 13, from
           # DMARC report collectors with broken certificates; the cluster

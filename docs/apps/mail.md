@@ -606,7 +606,8 @@ The cluster's Prometheus scrapes the Vultr edge over the tailnet:
 
 | Piece | Where |
 | --- | --- |
-| node-exporter on 9100, systemd collector, open on `tailscale0` only | nix-config `hosts/mx-edge/monitoring.nix` |
+| node-exporter on 9100, systemd and textfile collectors, open on `tailscale0` only | nix-config `hosts/mx-edge/monitoring.nix` |
+| `tailscale-watchdog.timer`, exporting `tailscale_watchdog_*` through the textfile collector | nix-config `hosts/mx-edge/tailscale-watchdog.nix` |
 | Stalwart's `/metrics/prometheus` on 8080 (already tailnet only), Basic auth `prometheus` | the edge's Metrics › Prometheus, secret `Value` set over its admin API |
 | Egress Service `observability/mx-edge` (`tailscale.com/tailnet-ip`), ExternalSecret `mx-edge-metrics`, ScrapeConfigs `mx-edge-node` and `mx-edge-stalwart` | `kubernetes/apps/observability/kube-prometheus-stack/app/monitors/mx-edge.yaml` |
 | Alerts for both servers | `kubernetes/apps/mail/stalwart/app/prometheusrule.yaml` |
@@ -622,12 +623,23 @@ The cluster's Prometheus scrapes the Vultr edge over the tailnet:
   IP, which changes if the VM re-joins the tailnet. Update the
   annotation after a rebuild.
 - **Alerts:** the edge unreachable, its Stalwart down or its container
-  unit inactive, a failed nightly upgrade, its disk over 85%, the edge
-  accepting mail but delivering none for an hour, deliveries being
-  retried on either server, the cluster's Stalwart down, and over 30
-  failed logins in 15 minutes. Queue size itself is not alerted on:
-  Stalwart exports that gauge only in the Enterprise edition. Nothing
-  exports the edge's certificate expiry, so it has no alert.
+  unit inactive, a failed nightly upgrade, its disk over 85%, its
+  watchdog restarting tailscaled, the edge accepting mail but delivering
+  none for an hour, deliveries being retried on either server, the
+  cluster's Stalwart down, and over 30 failed logins in 15 minutes.
+  Queue size itself is not alerted on: Stalwart exports that gauge only
+  in the Enterprise edition. Nothing exports the edge's certificate
+  expiry, so it has no alert.
+- **Tailnet watchdog:** on 2026-12-02 a tailnet policy apply left the
+  edge's tailscaled with the cluster's subnet router in its netmap but
+  not in WireGuard (`target node … in netmap but unknown to WireGuard`
+  in its journal). Every hand-off to `10.45.10.25:2525` timed out for
+  nearly three hours, until `systemctl restart tailscaled` on the VM.
+  `tailscale-watchdog.timer` now probes that address every two minutes.
+  When the probe fails and the peer serving the route does not answer
+  `tailscale ping` three runs in a row, it restarts tailscaled, at most
+  once per half hour. It leaves tailscaled alone when the router answers
+  or no peer serves the route: then the cluster side is down.
 
 ## More mail domains
 
