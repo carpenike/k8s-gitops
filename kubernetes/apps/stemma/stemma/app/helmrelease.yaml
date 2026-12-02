@@ -1,18 +1,27 @@
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/helm.toolkit.fluxcd.io/helmrelease_v2.json
-# Stemma (carpenike/stemma), the family history site. One image, two pods:
+# Stemma (carpenike/stemma), the family history site. One image, four
+# controllers:
 #
-#   stemma  Deployment. The api: the owner host (review queue) on 8081, the
-#           public host on 8080 and MCP on 8082. Only 8081 is in the Service
-#           and routed. An init container runs the migrations first, as
-#           stemma_migrator; the app container never gets that DSN.
+#   stemma  Deployment, STEMMA_SERVE=owner. The owner host (review queue,
+#           invites) on 8081 and MCP on 8082. Only 8081 is in the Service and
+#           routed, on envoy-internal. An init container runs the migrations
+#           first, as stemma_migrator; the app container never gets that DSN.
+#   web     Deployment, STEMMA_SERVE=public (Stemma build step 10). The
+#           public host, family.<zone>, on 8080 through envoy-external and
+#           the tunnel. Signed out it serves the prebuilt pages from bucket
+#           stemma-public-site; signed in, the live pages at household or
+#           family tier. Only four database roles (Secret stemma-web), no
+#           originals bucket, no MCP.
+#   export  CronJob. `stemma export-public` rebuilds the public site into
+#           stemma-public-site every hour, reading through the public role.
 #   worker  Deployment that waits. Ryan runs imports and Pass B in it with
 #           kubectl exec (docs/apps/stemma.md). It alone holds a model key
 #           (a LiteLLM virtual key, Secret litellm) and mounts the intake
 #           folder, and it alone may reach LiteLLM (ciliumnetworkpolicy.yaml).
 #
-# Both use every database role's DSN (stemma src/config.ts requires all
-# seven). Row-level security in the database enforces the tiers.
+# stemma, worker and export use every database role's DSN; web uses four.
+# Row-level security in the database enforces the tiers.
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata:
@@ -59,9 +68,11 @@ spec:
           app:
             image: *image
             env:
+              STEMMA_SERVE: owner
               OWNER_HOSTS: stemma.${SECRET_DOMAIN}
-              # No public host yet: the public site is a later build step.
-              PUBLIC_HOSTS: ""
+              # The owner host serves nothing here; invite links it makes
+              # point at this host.
+              PUBLIC_HOSTS: family.${SECRET_DOMAIN}
               # Pocket ID sign-in (Stemma build step 9). Client stemma, groups
               # stemma-owner and stemma-family (the app's defaults). The
               # secret is OIDC_CLIENT_SECRET from Secret stemma-api.
@@ -122,12 +133,24 @@ spec:
               - sleep
               - infinity
             env:
-              # The api's settings, plus the Pass B provider.
+              # The api's settings, plus the Pass B provider and the public
+              # site bucket, so an export can also be run by hand.
               OWNER_HOSTS: stemma.${SECRET_DOMAIN}
-              PUBLIC_HOSTS: ""
+              PUBLIC_HOSTS: family.${SECRET_DOMAIN}
               S3_ENDPOINT: http://rook-ceph-rgw-ceph-objectstore.rook-ceph.svc.cluster.local
               S3_REGION: us-east-1
               S3_BUCKET_ORIGINALS: stemma-originals
+              S3_BUCKET_PUBLIC_SITE: stemma-public-site
+              SITE_S3_ACCESS_KEY_ID: &siteKeyId
+                valueFrom:
+                  secretKeyRef:
+                    name: stemma-public-site
+                    key: AWS_ACCESS_KEY_ID
+              SITE_S3_SECRET_ACCESS_KEY: &siteSecret
+                valueFrom:
+                  secretKeyRef:
+                    name: stemma-public-site
+                    key: AWS_SECRET_ACCESS_KEY
               STEMMA_EXTRACT_PROVIDER: claude
               # The Anthropic SDK reads ANTHROPIC_BASE_URL. LiteLLM's Anthropic
               # pass-through forwards the request unchanged (betas, fallbacks)
@@ -149,6 +172,95 @@ spec:
                 memory: 128Mi
               limits:
                 memory: 2Gi
+      web:
+        replicas: 1
+        strategy: RollingUpdate
+        annotations:
+          reloader.stakater.com/auto: "true"
+        containers:
+          app:
+            image: *image
+            env:
+              STEMMA_SERVE: public
+              OWNER_HOSTS: ""
+              PUBLIC_HOSTS: family.${SECRET_DOMAIN}
+              OIDC_ISSUER: https://id.${SECRET_DOMAIN}
+              OIDC_CLIENT_ID: stemma
+              S3_ENDPOINT: http://rook-ceph-rgw-ceph-objectstore.rook-ceph.svc.cluster.local
+              S3_REGION: us-east-1
+              S3_BUCKET_PUBLIC_SITE: stemma-public-site
+              SITE_S3_ACCESS_KEY_ID: *siteKeyId
+              SITE_S3_SECRET_ACCESS_KEY: *siteSecret
+            envFrom:
+              - secretRef:
+                  name: stemma-web
+            probes:
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /healthz
+                    port: 8080
+                    httpHeaders:
+                      - name: Host
+                        value: family.${SECRET_DOMAIN}
+                  periodSeconds: 30
+                  failureThreshold: 3
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  tcpSocket:
+                    port: 8080
+                  periodSeconds: 10
+            securityContext: *containerSecurity
+            resources:
+              requests:
+                cpu: 20m
+                memory: 128Mi
+              limits:
+                memory: 512Mi
+      export:
+        type: cronjob
+        cronjob:
+          # Hourly. Each run rebuilds the whole public site from what the
+          # public role sees, so a change accepted in review is public
+          # within the hour, and a person who stops being public is removed.
+          schedule: "17 * * * *"
+          timeZone: America/New_York
+          concurrencyPolicy: Forbid
+          startingDeadlineSeconds: 1800
+          successfulJobsHistory: 3
+          failedJobsHistory: 3
+          backoffLimit: 0
+        pod:
+          restartPolicy: Never
+        containers:
+          app:
+            image: *image
+            # Prints counts only. Refuses the whole export, writing nothing,
+            # if any page would name a living person or carry a raw note.
+            command:
+              - stemma
+              - export-public
+            env:
+              PUBLIC_HOSTS: family.${SECRET_DOMAIN}
+              S3_ENDPOINT: http://rook-ceph-rgw-ceph-objectstore.rook-ceph.svc.cluster.local
+              S3_REGION: us-east-1
+              S3_BUCKET_PUBLIC_SITE: stemma-public-site
+              SITE_S3_ACCESS_KEY_ID: *siteKeyId
+              SITE_S3_SECRET_ACCESS_KEY: *siteSecret
+            envFrom:
+              - secretRef:
+                  name: stemma-worker
+            securityContext: *containerSecurity
+            resources:
+              requests:
+                cpu: 10m
+                memory: 128Mi
+              limits:
+                memory: 512Mi
     defaultPodOptions:
       automountServiceAccountToken: false
       imagePullSecrets:
@@ -229,12 +341,74 @@ spec:
                   - ports:
                       - port: "8080"
                         protocol: TCP
+      webPolicy:
+        forceRename: stemma-web
+        manifest:
+          apiVersion: cilium.io/v2
+          kind: CiliumNetworkPolicy
+          # The public web workload. In: 8080 from envoy-external only (the
+          # tunnel). Out: DNS, postgres17, the Ceph object gateway (the
+          # public-site bucket), and 443 to Pocket ID for family sign-in.
+          spec:
+            endpointSelector:
+              matchLabels:
+                app.kubernetes.io/name: stemma
+                app.kubernetes.io/controller: web
+            ingress:
+              - fromEndpoints:
+                  - matchLabels:
+                      k8s:io.kubernetes.pod.namespace: network
+                      gateway.envoyproxy.io/owning-gateway-name: envoy-external
+                toPorts:
+                  - ports:
+                      - port: "8080"
+                        protocol: TCP
+            egress:
+              - toEndpoints:
+                  - matchLabels:
+                      k8s:io.kubernetes.pod.namespace: kube-system
+                      k8s:k8s-app: kube-dns
+                toPorts:
+                  - ports:
+                      - port: "53"
+                        protocol: ANY
+                    rules:
+                      dns:
+                        - matchPattern: "*"
+              - toFQDNs:
+                  - matchName: id.${SECRET_DOMAIN}
+                toPorts:
+                  - ports:
+                      - port: "443"
+                        protocol: TCP
+              - toEndpoints:
+                  - matchLabels:
+                      k8s:io.kubernetes.pod.namespace: cnpg-system
+                      cnpg.io/cluster: postgres17
+                toPorts:
+                  - ports:
+                      - port: "5432"
+                        protocol: TCP
+              - toEndpoints:
+                  - matchLabels:
+                      k8s:io.kubernetes.pod.namespace: rook-ceph
+                      app: rook-ceph-rgw
+                      rook_object_store: ceph-objectstore
+                toPorts:
+                  - ports:
+                      - port: "8080"
+                        protocol: TCP
     service:
       app:
         controller: stemma
         ports:
           http:
             port: 8081
+      web:
+        controller: web
+        ports:
+          http:
+            port: 8080
     persistence:
       intake:
         existingClaim: stemma-intake
