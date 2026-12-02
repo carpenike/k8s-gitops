@@ -53,7 +53,7 @@ spec:
               # Published from main, pinned by commit and digest.
               # Renovate tracks it with the other ghcr.io/carpenike images.
               repository: ghcr.io/carpenike/eat-on-target
-              tag: sha-a54bb1b3c4bcb4cfa61ced975bd3e2ca84bfe2ba@sha256:75eaf6202445c7fc7974c7b5cfb32a9709418c757a8d9e0423fa900e31982864
+              tag: sha-8474947a7bfd4ec928407acfbb10da836266b2a6@sha256:58b5e29548778b5ce258edae249b0fa2f1cdcde241f3b7788944bdb843a9f32f
             env:
               EOT_HOST: 0.0.0.0
               EOT_PORT: "8080"
