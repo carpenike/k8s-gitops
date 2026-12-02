@@ -10,7 +10,7 @@ which list what the app expects from a deployment, are in that repository.
 ## What runs
 
 Namespace `stemma`, chart `app-template` 5.3.0, image
-`ghcr.io/carpenike/stemma`, pinned by tag and digest to stemma main `c22aeb5` (#9). The image is built by
+`ghcr.io/carpenike/stemma`, pinned by tag and digest to stemma main `3063c82` (#10). The image is built by
 the stemma repository's `.github/workflows/image.yml` on the
 `stemma-k8s-build` runners ([actions-runners.md](../platform/actions-runners.md)).
 
