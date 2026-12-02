@@ -76,7 +76,7 @@ database pods (`eat-on-target-db`) take 5432 from those two and 8000 from
 the CloudNativePG operator, and reach only the Kubernetes API.
 
 The chain check pod alone has egress (`chain-check-egress`): DNS, and 443
-to the five chains' nutrition hosts and `api.github.com`. If a chain moves
+to the eleven chains' nutrition hosts and `api.github.com`. If a chain moves
 its page to another host, the check opens a "could not fetch" issue; add
 the host here and update `nutrition_page` in the chain file.
 
