@@ -108,20 +108,17 @@ that path.
 ## Image
 
 The HelmRelease pins
-`ghcr.io/carpenike/replog:sha-7f52207d2a05d806981852e34752b68fa43986b3@sha256:f3ea0d31a0023060aa50d65c9e669533b15d2b6cef5b10b8c4921c352c93979a`.
+`ghcr.io/carpenike/replog:sha-8b2a9d78ef992f6c4f8910658ef37b5fa93f7b8a@sha256:01f6b4631eeefde938be0bda811f521137dff3746ea8965731eb63071fed047f`.
 Renovate tracks that image with the other `ghcr.io/carpenike` images.
 This repo has no Flux ImagePolicy. Merging does not move
 `replog.holthome.net` off Forge.
 
 The app runs its goose migrations on start, so a new image migrates the
-SQLite database on the RBD volume before it serves. Image `7f52207`
-(replog#65, ADR 028) adds migration 0028: nullable
-`workouts.program_week`/`program_day`. RepLog stores the program day each
-session really was, from backfill `program_week`/`program_day` or a live
-session start, and plan-vs-done compares against that template day. Rows
-from before 0028 keep the day counted from earlier sessions. Check the
-version with `kubectl -n replog logs deploy/replog | grep goose` (expect
-`version: 28`).
+SQLite database on the RBD volume before it serves. Image `8b2a9d7`
+(replog#67) adds migration 0029: `confirm_grants`, so program-import and
+session-backfill preview tokens live in the database instead of process
+memory. Check the version with `kubectl -n replog logs deploy/replog | grep goose` (expect
+`version: 29`).
 
 ## 1Password
 
