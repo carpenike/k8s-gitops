@@ -1079,8 +1079,7 @@ spec:
               # Built by carpenike/mcp .github/workflows/image.yml from main
               # (722b4fc, 0.89.0, carpenike/mcp#218). Moves with the app image
               # above. Digest from the image workflow run 46278037514 push log.
-              # Stays on 722b4fc while the app is on 05d9f6c: #220-#230 changed no
-              # sidecar file.
+              # Same sha as the app: mcp#234 added POST /transactions/delete-pending.
               repository: ghcr.io/carpenike/homelab-mcp-actual-sidecar
               tag: sha-6b98fd0176da65eb64c58351952566c409255e1c@sha256:fa6c03b54e6960c0a331e09f8d2eee5ac4f7b02a81160305a5283406beef82d6
             env:
