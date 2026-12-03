@@ -254,7 +254,7 @@ spec:
               # follows a floating tag and this pins the immutable sha- one,
               # so it is bumped by hand on every release.
               repository: ghcr.io/carpenike/homelab-mcp
-              tag: sha-04d7c0e97973ebd01fb5243fb68400a6b4012e48@sha256:9dd2436d899e75511bc4d6c837fec0748b0816de731819b07b003ae111a47574
+              tag: sha-b0c19be84e7884f64069321ac13dcdc230804c94@sha256:76eee71011bd2f8d9084d39d383af5d0979094b86ee33739bf89cdc8297e6009
             command:
               - /bin/sh
               - -c
