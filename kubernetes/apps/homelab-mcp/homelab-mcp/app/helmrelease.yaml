@@ -254,7 +254,7 @@ spec:
               # follows a floating tag and this pins the immutable sha- one,
               # so it is bumped by hand on every release.
               repository: ghcr.io/carpenike/homelab-mcp
-              tag: sha-f5524d5413c6b593dfdf39e9d2681fcc1b7dbc00@sha256:9f11334d37a9e7f5035f474e805839ebca5497285769b55ef713746bea0a3c13
+              tag: sha-6b98fd0176da65eb64c58351952566c409255e1c@sha256:8e548adfecb123b5aa18cd83cf6d0f62c168d0779f22eb5274838fe248232b9b
             command:
               - /bin/sh
               - -c
@@ -1077,12 +1077,11 @@ spec:
           actual:
             image:
               # Built by carpenike/mcp .github/workflows/image.yml from main
-              # (722b4fc, 0.89.0, carpenike/mcp#218). Moves with the app image
-              # above. Digest from the image workflow run 46278037514 push log.
-              # Stays on 722b4fc while the app is on 05d9f6c: #220-#230 changed no
-              # sidecar file.
+              # (6b98fd0, carpenike/mcp#234, which added POST
+              # /transactions/delete-pending). Moves with the app image above.
+              # Digest from the image workflow run 47121105951 push log.
               repository: ghcr.io/carpenike/homelab-mcp-actual-sidecar
-              tag: sha-722b4fc471e21ee7636f58a4edb23009c3391c52@sha256:20a116676c5486e185e547174179437746c14562f2cbbf1b4497b59fc0c4309c
+              tag: sha-6b98fd0176da65eb64c58351952566c409255e1c@sha256:fa6c03b54e6960c0a331e09f8d2eee5ac4f7b02a81160305a5283406beef82d6
             env:
               SIDECAR_HOST: 127.0.0.1
               SIDECAR_PORT: "9210"
