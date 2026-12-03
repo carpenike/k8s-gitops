@@ -174,6 +174,17 @@ spec:
           backoffLimit: 0
         pod:
           restartPolicy: Never
+          # A name with a dot is looked up as written first, so Cilium files
+          # the answer under that name and chain-check-egress's toFQDNs rules
+          # match (same note as components/hermes-bot). With ndots:5,
+          # api.github.com was first tried as api.github.com.eat-on-target.svc...,
+          # CoreDNS's autopath answered that name, the policy dropped every
+          # connection, and the 2026-12-03 run timed out. Every name this job
+          # resolves has a dot, so nothing relies on the search list.
+          dnsConfig:
+            options:
+              - name: ndots
+                value: "1"
         containers:
           app:
             image: *image
