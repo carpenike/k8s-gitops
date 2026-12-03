@@ -347,13 +347,22 @@ spec:
               # FINANCE_POLICY_BACKEND is postgres, and its guard admits only
               # FINANCE_POLICY_VIEWS (/mcp/full). Missing from this list, the
               # cutover left no way to close or snooze a tickler.
+              # finances_ui: MCP Apps views (carpenike/mcp#236). Registers
+              # nothing unless HOMELAB_MCP_FINANCES_UI is true, and the server
+              # serves its tools and ui:// pages only on the "read" view (/mcp,
+              # the Home connector), never /mcp/full or an agent view.
               HOMELAB_MCP_TOOL_CATEGORIES: >-
                 ["mfp", "cooklang", "ha", "grocy", "paperless", "arcraiders",
                 "gatus", "fidelity", "finances", "finances_docs", "finances_loans",
-                "finances_policy", "finances_sentinel", "money", "school", "school_today",
+                "finances_policy", "finances_sentinel", "finances_ui", "money", "school",
+                "school_today",
                 "amazon", "costco", "samsclub", "safeway", "walmart", "withings", "vault",
                 "openproject",
                 "messaging", "replog", "email", "icloud", "nyt", "meals"]
+              # Rendering check for the finance dashboards (Workstream B0, Ryan
+              # 2026-12-03): one static hello page on finances_ui_hello, no
+              # finance data. Rollback: "false" removes the tool and page.
+              HOMELAB_MCP_FINANCES_UI: "true"
               HOMELAB_MCP_COOKLANG_BASE_URL: https://cook.${SECRET_DOMAIN}
               HOMELAB_MCP_FEDERATION_BASE_URL: https://fedcook.${SECRET_DOMAIN}
               # Grocy in the cluster (docs/apps/grocy.md), straight to the
