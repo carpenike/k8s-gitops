@@ -258,7 +258,7 @@ spec:
               # follows a floating tag and this pins the immutable sha- one,
               # so it is bumped by hand on every release.
               repository: ghcr.io/carpenike/homelab-mcp
-              tag: sha-7988b022bd901e328e506db694c96372d920ff75@sha256:1338f9c0b8456e5a4e1a340e29f425c8afdc0046b6f2848a401b83e21c514e14
+              tag: sha-08e10049a8e159e467f763c3b8caaeffaaf7ffe7@sha256:e74dafa4e381e59a0c32ade202fe4b704b05cde17a14477340bb7d519f42098a
             command:
               - /bin/sh
               - -c
@@ -351,6 +351,10 @@ spec:
               # FINANCE_POLICY_BACKEND is postgres, and its guard admits only
               # FINANCE_POLICY_VIEWS (/mcp/full). Missing from this list, the
               # cutover left no way to close or snooze a tickler.
+              # finances_ui: MCP Apps views (carpenike/mcp#236). Registers
+              # nothing unless HOMELAB_MCP_FINANCES_UI is true, and the server
+              # serves its tools and ui:// pages only on the "read" view (/mcp,
+              # the Home connector), never /mcp/full or an agent view.
               # finances_watch (carpenike/mcp#235): read-only fee, rising-bill
               # and unusual-purchase watch. Thresholds are the policy store's
               # `watch` block; defaults apply until one is set.
@@ -360,11 +364,16 @@ spec:
               HOMELAB_MCP_TOOL_CATEGORIES: >-
                 ["mfp", "cooklang", "ha", "grocy", "paperless", "arcraiders",
                 "gatus", "fidelity", "finances", "finances_docs", "finances_loans",
-                "finances_policy", "finances_sentinel", "money", "school", "school_today",
+                "finances_policy", "finances_sentinel", "finances_ui", "money", "school",
+                "school_today",
                 "amazon", "costco", "samsclub", "safeway", "walmart", "withings", "vault",
                 "openproject",
                 "finances_watch", "finances_review",
                 "messaging", "replog", "email", "icloud", "nyt", "meals"]
+              # Rendering check for the finance dashboards (Workstream B0, Ryan
+              # 2026-12-03): one static hello page on finances_ui_hello, no
+              # finance data. Rollback: "false" removes the tool and page.
+              HOMELAB_MCP_FINANCES_UI: "true"
               HOMELAB_MCP_COOKLANG_BASE_URL: https://cook.${SECRET_DOMAIN}
               HOMELAB_MCP_FEDERATION_BASE_URL: https://fedcook.${SECRET_DOMAIN}
               # Grocy in the cluster (docs/apps/grocy.md), straight to the
@@ -1088,12 +1097,12 @@ spec:
           actual:
             image:
               # Built by carpenike/mcp .github/workflows/image.yml from main
-              # (7988b02, carpenike/mcp#235; the sidecar is unchanged since
+              # (08e1004, carpenike/mcp#236; the sidecar is unchanged since
               # 6b98fd0, carpenike/mcp#234, which added POST
               # /transactions/delete-pending). Moves with the app image above.
-              # Digest from the image workflow run 47231590675 push log.
+              # Digest from the image workflow run 47234544342 push log.
               repository: ghcr.io/carpenike/homelab-mcp-actual-sidecar
-              tag: sha-7988b022bd901e328e506db694c96372d920ff75@sha256:83a02b5660b02b36e157d40cb20a31fe32f346e51d573aeebb804dc8e5a0f518
+              tag: sha-08e10049a8e159e467f763c3b8caaeffaaf7ffe7@sha256:849668183421234413a97d8328fc12cebff78304d19d55907012db8a0a7928d2
             env:
               SIDECAR_HOST: 127.0.0.1
               SIDECAR_PORT: "9210"
