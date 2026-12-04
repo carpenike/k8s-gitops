@@ -78,6 +78,10 @@ spec:
           permissions:
             image: &mcpImage
               # Built by carpenike/mcp .github/workflows/image.yml from main
+              # 7988b02: carpenike/mcp#235, read-only finances_watch (fees,
+              # rising bills, unusual purchases), loaded by "finances_watch" in
+              # HOMELAB_MCP_TOOL_CATEGORIES. Digest from the image workflow run
+              # 47231590675 push log.
               # 05d9f6c, 0.96.0: carpenike/mcp#230, read-only walmart_* tools
               # over lading's Walmart tables; also carries a95e73e 0.95.0
               # (#229), read-only safeway_* tools. Both categories are in
@@ -254,7 +258,7 @@ spec:
               # follows a floating tag and this pins the immutable sha- one,
               # so it is bumped by hand on every release.
               repository: ghcr.io/carpenike/homelab-mcp
-              tag: sha-6b98fd0176da65eb64c58351952566c409255e1c@sha256:8e548adfecb123b5aa18cd83cf6d0f62c168d0779f22eb5274838fe248232b9b
+              tag: sha-7988b022bd901e328e506db694c96372d920ff75@sha256:1338f9c0b8456e5a4e1a340e29f425c8afdc0046b6f2848a401b83e21c514e14
             command:
               - /bin/sh
               - -c
@@ -347,12 +351,16 @@ spec:
               # FINANCE_POLICY_BACKEND is postgres, and its guard admits only
               # FINANCE_POLICY_VIEWS (/mcp/full). Missing from this list, the
               # cutover left no way to close or snooze a tickler.
+              # finances_watch (carpenike/mcp#235): read-only fee, rising-bill
+              # and unusual-purchase watch. Thresholds are the policy store's
+              # `watch` block; defaults apply until one is set.
               HOMELAB_MCP_TOOL_CATEGORIES: >-
                 ["mfp", "cooklang", "ha", "grocy", "paperless", "arcraiders",
                 "gatus", "fidelity", "finances", "finances_docs", "finances_loans",
                 "finances_policy", "finances_sentinel", "money", "school", "school_today",
                 "amazon", "costco", "samsclub", "safeway", "walmart", "withings", "vault",
                 "openproject",
+                "finances_watch",
                 "messaging", "replog", "email", "icloud", "nyt", "meals"]
               HOMELAB_MCP_COOKLANG_BASE_URL: https://cook.${SECRET_DOMAIN}
               HOMELAB_MCP_FEDERATION_BASE_URL: https://fedcook.${SECRET_DOMAIN}
@@ -1077,11 +1085,12 @@ spec:
           actual:
             image:
               # Built by carpenike/mcp .github/workflows/image.yml from main
-              # (6b98fd0, carpenike/mcp#234, which added POST
+              # (7988b02, carpenike/mcp#235; the sidecar is unchanged since
+              # 6b98fd0, carpenike/mcp#234, which added POST
               # /transactions/delete-pending). Moves with the app image above.
-              # Digest from the image workflow run 47121105951 push log.
+              # Digest from the image workflow run 47231590675 push log.
               repository: ghcr.io/carpenike/homelab-mcp-actual-sidecar
-              tag: sha-6b98fd0176da65eb64c58351952566c409255e1c@sha256:fa6c03b54e6960c0a331e09f8d2eee5ac4f7b02a81160305a5283406beef82d6
+              tag: sha-7988b022bd901e328e506db694c96372d920ff75@sha256:83a02b5660b02b36e157d40cb20a31fe32f346e51d573aeebb804dc8e5a0f518
             env:
               SIDECAR_HOST: 127.0.0.1
               SIDECAR_PORT: "9210"
