@@ -78,6 +78,9 @@ spec:
           permissions:
             image: &mcpImage
               # Built by carpenike/mcp .github/workflows/image.yml from main
+              # 83f0b02: carpenike/mcp#238, the debt dashboard skips debts with
+              # no scheduled payment and fits a phone. Digest from the image
+              # workflow run 47337464183 push log.
               # aaa0486: carpenike/mcp#237, read-only finance dashboards
               # (finances_show_bill_calendar, _buffer, _spending, _debt) as
               # MCP Apps views, served only on the read view and only with
@@ -263,7 +266,7 @@ spec:
               # follows a floating tag and this pins the immutable sha- one,
               # so it is bumped by hand on every release.
               repository: ghcr.io/carpenike/homelab-mcp
-              tag: sha-aaa0486a62430d78d7c6390e82657e7ba28d74a5@sha256:0aeeeec87e86e688848b5796a1077cff4ae079946ed4ac2220e1f4a1ebf3a7ae
+              tag: sha-83f0b02f31de2ebc9ac70e083aee5d11475aef5b@sha256:ea7777026df8921ff0f872a76403f4500b987b707a3f97b9c24a3e97a918bc64
             command:
               - /bin/sh
               - -c
@@ -1102,12 +1105,12 @@ spec:
           actual:
             image:
               # Built by carpenike/mcp .github/workflows/image.yml from main
-              # (aaa0486, carpenike/mcp#237; the sidecar is unchanged since
+              # (83f0b02, carpenike/mcp#238; the sidecar is unchanged since
               # 6b98fd0, carpenike/mcp#234, which added POST
               # /transactions/delete-pending). Moves with the app image above.
-              # Digest from the image workflow run 47256729550 push log.
+              # Digest from the image workflow run 47337464183 push log.
               repository: ghcr.io/carpenike/homelab-mcp-actual-sidecar
-              tag: sha-aaa0486a62430d78d7c6390e82657e7ba28d74a5@sha256:f08d3fdc62688e9f0c91323069c4f91b2417bb56e0ec4fac51e8cc38f5d163c1
+              tag: sha-83f0b02f31de2ebc9ac70e083aee5d11475aef5b@sha256:6aa0a5717e5631790809221348a24c2b564e614f3c2189a42727004e0b7dfbb2
             env:
               SIDECAR_HOST: 127.0.0.1
               SIDECAR_PORT: "9210"
