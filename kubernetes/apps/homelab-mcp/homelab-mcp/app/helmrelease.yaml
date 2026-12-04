@@ -78,6 +78,10 @@ spec:
           permissions:
             image: &mcpImage
               # Built by carpenike/mcp .github/workflows/image.yml from main
+              # 7988b02: carpenike/mcp#235, read-only finances_watch (fees,
+              # rising bills, unusual purchases), loaded by "finances_watch" in
+              # HOMELAB_MCP_TOOL_CATEGORIES. Digest from the image workflow run
+              # 47231590675 push log.
               # 05d9f6c, 0.96.0: carpenike/mcp#230, read-only walmart_* tools
               # over lading's Walmart tables; also carries a95e73e 0.95.0
               # (#229), read-only safeway_* tools. Both categories are in
@@ -254,7 +258,7 @@ spec:
               # follows a floating tag and this pins the immutable sha- one,
               # so it is bumped by hand on every release.
               repository: ghcr.io/carpenike/homelab-mcp
-              tag: sha-6b98fd0176da65eb64c58351952566c409255e1c@sha256:8e548adfecb123b5aa18cd83cf6d0f62c168d0779f22eb5274838fe248232b9b
+              tag: sha-08e10049a8e159e467f763c3b8caaeffaaf7ffe7@sha256:e74dafa4e381e59a0c32ade202fe4b704b05cde17a14477340bb7d519f42098a
             command:
               - /bin/sh
               - -c
@@ -351,6 +355,12 @@ spec:
               # nothing unless HOMELAB_MCP_FINANCES_UI is true, and the server
               # serves its tools and ui:// pages only on the "read" view (/mcp,
               # the Home connector), never /mcp/full or an agent view.
+              # finances_watch (carpenike/mcp#235): read-only fee, rising-bill
+              # and unusual-purchase watch. Thresholds are the policy store's
+              # `watch` block; defaults apply until one is set.
+              # finances_review (carpenike/mcp#221, enabled by Ryan 2026-12-03):
+              # the weekly check-in, monthly review packet, and the review
+              # record behind its preview -> confirm gate.
               HOMELAB_MCP_TOOL_CATEGORIES: >-
                 ["mfp", "cooklang", "ha", "grocy", "paperless", "arcraiders",
                 "gatus", "fidelity", "finances", "finances_docs", "finances_loans",
@@ -358,6 +368,7 @@ spec:
                 "school_today",
                 "amazon", "costco", "samsclub", "safeway", "walmart", "withings", "vault",
                 "openproject",
+                "finances_watch", "finances_review",
                 "messaging", "replog", "email", "icloud", "nyt", "meals"]
               # Rendering check for the finance dashboards (Workstream B0, Ryan
               # 2026-12-03): one static hello page on finances_ui_hello, no
@@ -1086,11 +1097,12 @@ spec:
           actual:
             image:
               # Built by carpenike/mcp .github/workflows/image.yml from main
-              # (6b98fd0, carpenike/mcp#234, which added POST
+              # (08e1004, carpenike/mcp#236; the sidecar is unchanged since
+              # 6b98fd0, carpenike/mcp#234, which added POST
               # /transactions/delete-pending). Moves with the app image above.
-              # Digest from the image workflow run 47121105951 push log.
+              # Digest from the image workflow run 47234544342 push log.
               repository: ghcr.io/carpenike/homelab-mcp-actual-sidecar
-              tag: sha-6b98fd0176da65eb64c58351952566c409255e1c@sha256:fa6c03b54e6960c0a331e09f8d2eee5ac4f7b02a81160305a5283406beef82d6
+              tag: sha-08e10049a8e159e467f763c3b8caaeffaaf7ffe7@sha256:849668183421234413a97d8328fc12cebff78304d19d55907012db8a0a7928d2
             env:
               SIDECAR_HOST: 127.0.0.1
               SIDECAR_PORT: "9210"
