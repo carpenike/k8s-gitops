@@ -354,13 +354,16 @@ spec:
               # finances_watch (carpenike/mcp#235): read-only fee, rising-bill
               # and unusual-purchase watch. Thresholds are the policy store's
               # `watch` block; defaults apply until one is set.
+              # finances_review (carpenike/mcp#221, enabled by Ryan 2026-12-03):
+              # the weekly check-in, monthly review packet, and the review
+              # record behind its preview -> confirm gate.
               HOMELAB_MCP_TOOL_CATEGORIES: >-
                 ["mfp", "cooklang", "ha", "grocy", "paperless", "arcraiders",
                 "gatus", "fidelity", "finances", "finances_docs", "finances_loans",
                 "finances_policy", "finances_sentinel", "money", "school", "school_today",
                 "amazon", "costco", "samsclub", "safeway", "walmart", "withings", "vault",
                 "openproject",
-                "finances_watch",
+                "finances_watch", "finances_review",
                 "messaging", "replog", "email", "icloud", "nyt", "meals"]
               HOMELAB_MCP_COOKLANG_BASE_URL: https://cook.${SECRET_DOMAIN}
               HOMELAB_MCP_FEDERATION_BASE_URL: https://fedcook.${SECRET_DOMAIN}
