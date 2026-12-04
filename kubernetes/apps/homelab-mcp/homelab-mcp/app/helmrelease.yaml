@@ -78,6 +78,9 @@ spec:
           permissions:
             image: &mcpImage
               # Built by carpenike/mcp .github/workflows/image.yml from main
+              # c8de241: carpenike/mcp#240, adds the net worth view and the
+              # spending view's top movers. Digest from the image workflow run
+              # 47346124446 push log.
               # 2398f5d: carpenike/mcp#239, the debt dashboard shows
               # paid-in-full cards as their own group. Digest from the image
               # workflow run 47341266411 push log.
@@ -269,7 +272,7 @@ spec:
               # follows a floating tag and this pins the immutable sha- one,
               # so it is bumped by hand on every release.
               repository: ghcr.io/carpenike/homelab-mcp
-              tag: sha-2398f5ded9ba40cc6bac1a556f5de0f20e0a84ab@sha256:b658afa349b84bab3b9b2d11bdf936a7fd330bd2a04469c5e3b3fabdc3d44e00
+              tag: sha-c8de2418ba2aca46aa346f0aefa78fe8c0e48234@sha256:127763cde3b639f1398ff77035745f558d6ac4fc523ed5fcbd105043008507bb
             command:
               - /bin/sh
               - -c
@@ -1108,12 +1111,12 @@ spec:
           actual:
             image:
               # Built by carpenike/mcp .github/workflows/image.yml from main
-              # (2398f5d, carpenike/mcp#239; the sidecar is unchanged since
+              # (c8de241, carpenike/mcp#240; the sidecar is unchanged since
               # 6b98fd0, carpenike/mcp#234, which added POST
               # /transactions/delete-pending). Moves with the app image above.
-              # Digest from the image workflow run 47341266411 push log.
+              # Digest from the image workflow run 47346124446 push log.
               repository: ghcr.io/carpenike/homelab-mcp-actual-sidecar
-              tag: sha-2398f5ded9ba40cc6bac1a556f5de0f20e0a84ab@sha256:77b9dfd7a85952048eab604a8e19017b3a5421fed9de78b085219cd6d4d70145
+              tag: sha-c8de2418ba2aca46aa346f0aefa78fe8c0e48234@sha256:799aa4e368a5907fa8f2dc80996dbb0ebf46b5d44c24bb73f5a75cf5902ded5d
             env:
               SIDECAR_HOST: 127.0.0.1
               SIDECAR_PORT: "9210"
