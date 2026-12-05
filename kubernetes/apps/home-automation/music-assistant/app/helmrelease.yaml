@@ -1,0 +1,217 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/helm.toolkit.fluxcd.io/helmrelease_v2.json
+# Music Assistant, moving from Forge (hosts/forge/services/music-assistant.nix
+# in carpenike/nix-config), where it was nixpkgs' services.music-assistant
+# with host networking. ADR 0019, docs/apps/music-assistant.md.
+#
+# Image 2.10.6 is the release Forge's nixpkgs-unstable pin builds, so the
+# copied library database needs no schema migration at cutover; Renovate
+# moves it afterwards. Same layout as Forge: data in /data (Forge's
+# /var/lib/music-assistant), cache in /data/.cache.
+#
+# replicas 0: an empty volume would start a new server with a new server_id
+# that Home Assistant does not know. The cutover copies Forge's data dir and
+# then sets 1. One replica, Recreate: one VLAN 30 address, one SQLite writer.
+#
+# Network: eth0 (Cilium) for the gateway, the streaming services and
+# metadata lookups; net1 (Multus vlan30, 10.30.0.33) for player discovery
+# (mDNS, SSDP), Sonos control, the audio stream on 8097, and Home Assistant's
+# music_assistant integration on 8095. The Sonos players and Home Assistant's
+# own net1 are on VLAN 30; Forge reached them from its VLAN 30 leg.
+# hostNetwork stays off.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: music-assistant
+spec:
+  chartRef:
+    kind: OCIRepository
+    name: music-assistant
+  interval: 1h
+  timeout: 10m
+  values:
+    controllers:
+      music-assistant:
+        replicas: 1
+        strategy: Recreate
+        annotations:
+          reloader.stakater.com/auto: "true"
+        initContainers:
+          vlan30-route:
+            # Same as home-assistant and scrypted: sbr moves the connected
+            # route into its own table, so put 10.30.0.0/16 back on net1 in
+            # main. Without it, speaker connections would leave via eth0 and
+            # be masqueraded to the sled address on VLAN 20.
+            image:
+              repository: docker.io/library/busybox
+              # renovate: datasource=docker depName=docker.io/library/busybox
+              tag: "1.38"
+            command:
+              - /bin/sh
+              - -c
+              - |
+                set -eu
+                ip -o addr show dev net1 | grep -q '10.30.0.33/'
+                ip route replace 10.30.0.0/16 dev net1 src 10.30.0.33
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              runAsNonRoot: false
+              runAsUser: 0
+              capabilities:
+                drop:
+                  - ALL
+                add:
+                  - NET_ADMIN
+            resources:
+              requests:
+                cpu: 10m
+                memory: 32Mi
+              limits:
+                memory: 128Mi
+          managed-settings:
+            # Refuses an empty volume and pins base_url, bind_port and the
+            # stream publish_ip in settings.json (managed-settings.py). The
+            # Music Assistant image's own Python, so no extra image.
+            image: &image
+              repository: ghcr.io/music-assistant/server
+              # renovate: datasource=docker depName=ghcr.io/music-assistant/server
+              tag: 2.10.6@sha256:45fdb050e06962097a07feeb092606ad119fac17965c8228a57146448d5fa772
+            command:
+              - python3
+              - /etc/music-assistant/managed-settings.py
+            env: &maenv
+              # base_url: Home Assistant reconnects to what the server
+              # advertises, and it reaches net1 on VLAN 30 directly.
+              MA_BASE_URL: http://10.30.0.33:8095
+              MA_BIND_PORT: "8095"
+              MA_PUBLISH_IP: 10.30.0.33
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop:
+                  - ALL
+            resources:
+              requests:
+                cpu: 10m
+                memory: 32Mi
+              limits:
+                memory: 128Mi
+        containers:
+          app:
+            image: *image
+            env:
+              TZ: America/New_York
+              # Forge's unit set HOME to the data dir; yt-dlp and the
+              # Spotify helper keep their caches under it.
+              HOME: /data
+            # The root filesystem stays writable: the YouTube Music provider
+            # pip-installs yt-dlp and the bgutil plugin into /app/venv at
+            # start (the image makes /app world-writable for non-root use).
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: false
+              capabilities:
+                drop:
+                  - ALL
+            probes:
+              liveness:
+                enabled: true
+              readiness:
+                enabled: true
+              startup:
+                enabled: true
+                spec:
+                  failureThreshold: 60
+                  periodSeconds: 10
+            resources:
+              requests:
+                cpu: 100m
+                memory: 512Mi
+              limits:
+                memory: 2Gi
+          bgutil-pot:
+            # YouTube Music PO-token server, as on Forge: stateless, reached
+            # by Music Assistant at http://127.0.0.1:4416 (set in the copied
+            # provider config). Bound to loopback, so nothing else in the
+            # pod's networks reaches it. Version pin follows Music
+            # Assistant's supported server version, not Renovate's latest.
+            image:
+              repository: docker.io/brainicism/bgutil-ytdlp-pot-provider
+              # renovate: datasource=docker depName=docker.io/brainicism/bgutil-ytdlp-pot-provider
+              tag: 2.0.2@sha256:d7d34108b76e52c7d3b575fe9e797e4bf41c1b2a08f80c5292eff6f851ce8472
+            args:
+              - --host
+              - 127.0.0.1
+            env:
+              TZ: America/New_York
+            securityContext:
+              runAsUser: 1993
+              runAsGroup: 1993
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: false
+              capabilities:
+                drop:
+                  - ALL
+            resources:
+              requests:
+                cpu: 10m
+                memory: 128Mi
+              limits:
+                cpu: "1"
+                memory: 512Mi
+    defaultPodOptions:
+      annotations:
+        k8s.v1.cni.cncf.io/networks: '[{"name":"vlan30","namespace":"kube-system","ips":["10.30.0.33/16"]}]'
+      # Forge ran the PO-token container with --init to reap the runtime it
+      # forks; a shared process namespace makes the pause container PID 1.
+      shareProcessNamespace: true
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 568
+        runAsGroup: 568
+        fsGroup: 568
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+    service:
+      app:
+        controller: music-assistant
+        ports:
+          http:
+            port: 8095
+          stream:
+            port: 8097
+    persistence:
+      data:
+        type: persistentVolumeClaim
+        accessMode: ReadWriteOnce
+        size: 10Gi
+        storageClass: ceph-block
+        retain: true
+        forceRename: music-assistant-data
+        advancedMounts:
+          music-assistant:
+            managed-settings:
+              - path: /data
+            app:
+              - path: /data
+      settings:
+        type: configMap
+        name: music-assistant-settings
+        advancedMounts:
+          music-assistant:
+            managed-settings:
+              - path: /etc/music-assistant
+                readOnly: true
+      tmp:
+        type: emptyDir
+        advancedMounts:
+          music-assistant:
+            app:
+              - path: /tmp
+                subPath: app
+            bgutil-pot:
+              - path: /tmp
+                subPath: bgutil-pot

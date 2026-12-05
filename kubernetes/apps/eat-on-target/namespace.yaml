@@ -1,0 +1,13 @@
+---
+# Eat On Target (carpenike/eat-on-target): the free, public, no-sign-in MCP
+# server at https://eatontarget.app/mcp, and its static landing page. Both
+# run as non-root with no capabilities, so restricted fits.
+# See docs/apps/eat-on-target.md.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: eat-on-target
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted

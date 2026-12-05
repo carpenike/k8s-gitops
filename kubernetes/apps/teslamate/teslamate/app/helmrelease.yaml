@@ -1,0 +1,149 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/helm.toolkit.fluxcd.io/helmrelease_v2.json
+# TeslaMate, moved from Forge (hosts/forge/services/teslamate.nix and
+# modules/nixos/services/teslamate in carpenike/nix-config), where it was a
+# podman container on Forge's PostgreSQL 17. See docs/apps/teslamate.md.
+#
+# replicas 1 since the cutover, after Forge's dump was restored. Never start
+# it against an EMPTY database: the first start runs every migration and
+# creates a fresh schema, and a restore into it then fails. Two loggers
+# polling one car at once double its API traffic, so Forge's copy stays off.
+#
+# State is all in postgres17 (database teslamate): drives, charges,
+# positions, settings, geofences, and the Tesla API tokens (private.tokens,
+# encrypted with ENCRYPTION_KEY). The container keeps nothing worth backing
+# up: the import directory is for one-off TeslaFi CSV imports and the SRTM
+# cache refills itself. So no PVC and no VolSync; CloudNativePG backs the
+# database up with the rest of postgres17.
+#
+# One replica, Recreate: TeslaMate holds one streaming connection per car
+# and must never run twice.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: teslamate
+spec:
+  chartRef:
+    kind: OCIRepository
+    name: teslamate
+  interval: 1h
+  timeout: 10m
+  values:
+    controllers:
+      teslamate:
+        # 1 after the restore (docs/apps/teslamate.md, Cutover, step 6).
+        replicas: 1
+        strategy: Recreate
+        annotations:
+          reloader.stakater.com/auto: "true"
+        containers:
+          app:
+            image:
+              repository: docker.io/teslamate/teslamate
+              # The tag and digest Forge runs (hosts/forge/services/teslamate.nix).
+              # The cluster must not run an OLDER TeslaMate than the one that
+              # last migrated the database.
+              tag: 4.4.0@sha256:c85b3d447502683ed7bf12fb478e0dae9a985fe975ac22cccb64faeb4c4a5d31
+            env:
+              TZ: America/New_York
+              # Bind IPv4 explicitly; the default is an IPv6 any-address socket.
+              HTTP_BINDING_ADDRESS: 0.0.0.0
+              PORT: "4000"
+              DATABASE_HOST: postgres17-rw.cnpg-system.svc.cluster.local
+              DATABASE_PORT: "5432"
+              DATABASE_NAME: teslamate
+              DATABASE_USER: teslamate
+              # TLS without CA verification, the same as every other
+              # postgres17 client here (sslmode=require). TeslaMate's "true"
+              # needs a CA file; the postgres17 CA lives in cnpg-system.
+              DATABASE_SSL: noverify
+              DATABASE_POOL_SIZE: "10"
+              MQTT_HOST: emqx.home-automation.svc.cluster.local
+              MQTT_PORT: "1883"
+              MQTT_USERNAME: teslamate
+              DISABLE_MQTT: "false"
+              IMPORT_DIR: /opt/app/import
+              # The Elixir release writes its runtime files under
+              # $RELEASE_ROOT/tmp by default; the root filesystem is
+              # read-only, so point it at the emptyDir.
+              RELEASE_TMP: /tmp
+            envFrom:
+              - secretRef:
+                  name: teslamate
+            probes:
+              # TCP, as Forge's healthcheck (bash /dev/tcp to 4000). The
+              # entrypoint migrates the database before the listener opens,
+              # so a long migration shows as a slow startup, not a restart.
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  tcpSocket:
+                    port: 4000
+                  periodSeconds: 30
+                  timeoutSeconds: 10
+                  failureThreshold: 3
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  tcpSocket:
+                    port: 4000
+                  periodSeconds: 10
+                  timeoutSeconds: 5
+                  failureThreshold: 3
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  tcpSocket:
+                    port: 4000
+                  periodSeconds: 10
+                  failureThreshold: 60
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop:
+                  - ALL
+            # Forge: 512M limit, 256M reservation, 0.5 CPU (7-day peak 198M).
+            resources:
+              requests:
+                cpu: 50m
+                memory: 256Mi
+              limits:
+                cpu: 500m
+                memory: 512Mi
+    defaultPodOptions:
+      automountServiceAccountToken: false
+      securityContext:
+        # The image's nonroot user and group.
+        runAsNonRoot: true
+        runAsUser: 10000
+        runAsGroup: 10001
+        fsGroup: 10001
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+    service:
+      app:
+        controller: teslamate
+        ports:
+          http:
+            port: 4000
+    persistence:
+      tmp:
+        type: emptyDir
+        globalMounts:
+          - path: /tmp
+      # Elevation tiles TeslaMate downloads for drives (SRTM_CACHE in the
+      # image). Forge kept them in the container layer, so they were
+      # re-fetched after every restart there too.
+      srtm-cache:
+        type: emptyDir
+        globalMounts:
+          - path: /opt/app/.srtm_cache
+      import:
+        type: emptyDir
+        globalMounts:
+          - path: /opt/app/import

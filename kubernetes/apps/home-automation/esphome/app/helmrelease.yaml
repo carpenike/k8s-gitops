@@ -1,0 +1,216 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/helm.toolkit.fluxcd.io/helmrelease_v2.json
+# ESPHome dashboard and firmware builder, moved from Forge
+# (hosts/forge/services/esphome.nix and modules/nixos/services/esphome in
+# carpenike/nix-config). ADR 0020, docs/apps/esphome.md.
+#
+# Shipped at replicas 0: Forge serves esphome.<domain> until the cutover
+# copies /var/lib/esphome into esphome-config and sets this to 1.
+#
+# Image: the official ghcr.io/esphome/esphome at 2026.10.2, the release
+# Forge runs (as ghcr.io/home-operations/esphome 2026.10.2), so the device
+# YAMLs need no migration. The entrypoint starts the Device Builder
+# dashboard; --host eth0 binds it to the Cilium interface only, so the
+# unauthenticated dashboard is not reachable on the VLAN 30 address.
+#
+# Network: eth0 (Cilium) for the gateway, Forge's collector and the
+# internet (PlatformIO, toolchains, PyPI, GitHub); net1 (Multus vlan30,
+# 10.30.0.34) for mDNS discovery and online status of the devices, OTA
+# uploads and the log stream, all on VLAN 30, as Forge did from its own
+# VLAN 30 leg (10.30.0.30) with host networking. hostNetwork stays off.
+#
+# Storage: esphome-config is /config (the device YAMLs, includes, fonts and
+# images, .esphome/ dashboard state). esphome-cache is /cache:
+# PlatformIO packages, the ESP-IDF and Arduino toolchains, ccache and build
+# trees. The cache is not backed up (Forge excluded it too); losing it costs
+# one slow first build per platform. secrets.yaml comes from 1Password
+# (externalsecret.yaml), mounted read-only over /config/secrets.yaml.
+#
+# Firmware builds are CPU and memory heavy (Forge: 6G limit, 512M
+# reservation, 4 CPUs; ESP-IDF builds take 4-6 GB). Idle is about 100 MB.
+# The limits match Forge; the requests are what idle needs, so a build
+# borrows headroom on whichever sled it lands on.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: esphome
+spec:
+  chartRef:
+    kind: OCIRepository
+    name: esphome
+  interval: 1h
+  timeout: 10m
+  values:
+    controllers:
+      esphome:
+        replicas: 1
+        strategy: Recreate
+        annotations:
+          reloader.stakater.com/auto: "true"
+        initContainers:
+          vlan30-route:
+            # Same as Home Assistant and Scrypted: sbr moves the connected
+            # route into its own table, so put 10.30.0.0/16 back on net1 in
+            # main. Without it, OTA uploads and API log connections to the
+            # devices would leave via eth0 and be masqueraded to the sled
+            # address on VLAN 20.
+            image:
+              repository: docker.io/library/busybox
+              # renovate: datasource=docker depName=docker.io/library/busybox
+              tag: "1.38"
+            command:
+              - /bin/sh
+              - -c
+              - |
+                set -eu
+                ip -o addr show dev net1 | grep -q '10.30.0.34/'
+                ip route replace 10.30.0.0/16 dev net1 src 10.30.0.34
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              runAsNonRoot: false
+              runAsUser: 0
+              capabilities:
+                drop:
+                  - ALL
+                add:
+                  - NET_ADMIN
+            resources:
+              requests:
+                cpu: 10m
+                memory: 32Mi
+              limits:
+                memory: 128Mi
+        containers:
+          app:
+            image:
+              repository: ghcr.io/esphome/esphome
+              # renovate: datasource=docker depName=ghcr.io/esphome/esphome
+              tag: 2026.10.2@sha256:4a918585150e95e7675be84a347384ff308fde1bd32d0e4472666e1252cc0e8f
+            args:
+              - dashboard
+              - /config
+              - --host
+              - eth0
+            env:
+              TZ: America/New_York
+              # The pod user has no passwd entry, so HOME would be /, which
+              # is read-only. PlatformIO keeps its core dir (appstate,
+              # penv) under HOME; put it on the cache volume.
+              HOME: /cache/home
+              # Build trees on the cache volume, not in /config (which is
+              # backed up). The entrypoint only sets this when /build exists.
+              ESPHOME_BUILD_PATH: /cache/build
+              # The image sets these with `platformio settings set` under
+              # root's HOME, which this user does not read.
+              PLATFORMIO_SETTING_ENABLE_TELEMETRY: "No"
+              PLATFORMIO_SETTING_CHECK_PLATFORMIO_INTERVAL: "1000000"
+            probes:
+              # The image's own health check: GET /version.
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /version
+                    port: 6052
+                  periodSeconds: 30
+                  # A compile can starve the dashboard (Forge allowed 30 s).
+                  timeoutSeconds: 30
+                  failureThreshold: 3
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /version
+                    port: 6052
+                  periodSeconds: 10
+                  timeoutSeconds: 10
+                  failureThreshold: 3
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /version
+                    port: 6052
+                  periodSeconds: 10
+                  failureThreshold: 30
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop:
+                  - ALL
+            resources:
+              requests:
+                cpu: 100m
+                memory: 512Mi
+              limits:
+                cpu: "4"
+                memory: 6Gi
+    defaultPodOptions:
+      annotations:
+        k8s.v1.cni.cncf.io/networks: '[{"name":"vlan30","namespace":"kube-system","ips":["10.30.0.34/16"]}]'
+      securityContext:
+        # Forge's pinned esphome ids (lib/service-uids.nix in nix-config),
+        # which own every file in the copied /var/lib/esphome.
+        runAsNonRoot: true
+        runAsUser: 969
+        runAsGroup: 963
+        fsGroup: 963
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+        # Unprivileged ICMP for the dashboard's ping sweep, a fallback for
+        # devices that do not answer mDNS. Without it the dashboard uses
+        # mDNS only. Namespaced and in the Kubernetes safe set.
+        sysctls:
+          - name: net.ipv4.ping_group_range
+            value: "963 963"
+    service:
+      app:
+        controller: esphome
+        ports:
+          http:
+            port: 6052
+    persistence:
+      config:
+        type: persistentVolumeClaim
+        accessMode: ReadWriteOnce
+        size: 5Gi
+        storageClass: ceph-block
+        retain: true
+        forceRename: esphome-config
+        advancedMounts:
+          esphome:
+            app:
+              - path: /config
+      cache:
+        type: persistentVolumeClaim
+        accessMode: ReadWriteOnce
+        size: 20Gi
+        storageClass: ceph-block
+        forceRename: esphome-cache
+        advancedMounts:
+          esphome:
+            app:
+              - path: /cache
+      secrets:
+        type: secret
+        name: esphome-secrets
+        defaultMode: 0440
+        advancedMounts:
+          esphome:
+            app:
+              - path: /config/secrets.yaml
+                subPath: secrets.yaml
+                readOnly: true
+      tmp:
+        type: emptyDir
+        sizeLimit: 4Gi
+        advancedMounts:
+          esphome:
+            app:
+              - path: /tmp

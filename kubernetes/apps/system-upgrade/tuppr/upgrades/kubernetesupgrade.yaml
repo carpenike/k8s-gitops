@@ -1,0 +1,27 @@
+---
+apiVersion: tuppr.home-operations.com/v1alpha1
+kind: KubernetesUpgrade
+metadata:
+  name: kubernetes
+spec:
+  kubernetes:
+    # renovate: datasource=docker depName=ghcr.io/siderolabs/kubelet
+    version: v1.37.3
+  healthChecks:
+    - apiVersion: ceph.rook.io/v1
+      kind: CephCluster
+      expr: |-
+        status.ceph.health in ['HEALTH_OK']
+    - apiVersion: policy/v1
+      kind: PodDisruptionBudget
+      name: rook-ceph-osd
+      namespace: rook-ceph
+      expr: |-
+        status.disruptionsAllowed > 0
+      description: default OSD PDB allows a disruption (PGs active+clean)
+    - apiVersion: policy/v1
+      kind: PodDisruptionBudget
+      namespace: rook-ceph
+      expr: |-
+        !object.metadata.name.startsWith('rook-ceph-osd-host-') || status.disruptionsAllowed > 0
+      description: no blocking per-host OSD PDBs

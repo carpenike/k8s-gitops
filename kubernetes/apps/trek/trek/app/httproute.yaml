@@ -1,0 +1,86 @@
+---
+# Internal only: travel.${SECRET_DOMAIN} on envoy-internal, so mikrotik-dns
+# publishes it for the LAN and the tailnet. No Cloudflare name, no tunnel.
+#
+# One login per route (docs/platform/gateway-auth.md): TREK has its own
+# Pocket ID client (`trek`, OIDC_ONLY in the HelmRelease), so the route is
+# labelled native and pocket-id-exempt replaces the gateway login. Who may
+# sign in is the Pocket ID client's group restriction (docs/apps/trek.md).
+#
+# The WebSocket at /ws (live trip collaboration) needs nothing extra: Envoy
+# Gateway passes Upgrade on an HTTPRoute.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: trek
+  labels:
+    gateway.holthome.net/auth: native
+spec:
+  hostnames:
+    - travel.${SECRET_DOMAIN}
+  parentRefs:
+    - name: envoy-internal
+      namespace: network
+  rules:
+    # TREK's MCP endpoint (/mcp, plus its OAuth 2.1 discovery and token
+    # endpoints) answers any origin by design. The addon is off by default
+    # and nothing here uses it, so Envoy answers these paths itself.
+    - name: deny-mcp
+      matches:
+        - path:
+            type: PathPrefix
+            value: /mcp
+        - path:
+            type: PathPrefix
+            value: /oauth
+        - path:
+            type: PathPrefix
+            value: /.well-known
+      filters:
+        - type: ExtensionRef
+          extensionRef:
+            group: gateway.envoyproxy.io
+            kind: HTTPRouteFilter
+            name: trek-deny-mcp
+    # The app, its API, /ws, and the Pocket ID callback
+    # (/api/auth/oidc/callback). 300s covers a large backup restore or a
+    # booking import.
+    - name: app
+      matches:
+        - path:
+            type: PathPrefix
+            value: /
+      timeouts:
+        request: 300s
+        backendRequest: 300s
+      backendRefs:
+        - name: trek
+          port: 3000
+---
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata:
+  name: trek-gateway-auth
+spec:
+  from:
+    - group: gateway.envoyproxy.io
+      kind: SecurityPolicy
+      namespace: network
+  to:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: trek
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/gateway.envoyproxy.io/httproutefilter_v1alpha1.json
+# Fixed 404 for HTTPRoute trek rule deny-mcp. Same namespace as the route.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: HTTPRouteFilter
+metadata:
+  name: trek-deny-mcp
+spec:
+  directResponse:
+    contentType: text/plain
+    statusCode: 404
+    body:
+      type: Inline
+      inline: "not found\n"

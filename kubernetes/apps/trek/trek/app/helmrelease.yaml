@@ -1,0 +1,247 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/helm.toolkit.fluxcd.io/helmrelease_v2.json
+# TREK (https://github.com/liketrek/TREK, AGPL-3.0), a self-hosted trip
+# planner, at https://travel.${SECRET_DOMAIN}. Third-party: the review of
+# what it calls out to and why each setting below is set is in
+# docs/apps/trek.md.
+#
+# One replica, Recreate: SQLite on the RWO volume (pvc.yaml). There is no
+# Postgres; TREK can use one (TREK_DB_URL) if that is ever worth it.
+#
+# The image's entrypoint starts as root only to chown the data dirs and drop
+# to node (1000). Started as 1000 it skips that and runs node directly
+# (server/scripts/entrypoint.sh), so the pod runs restricted: non-root, no
+# capabilities, read-only root filesystem, as upstream's compose does.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: trek
+spec:
+  chartRef:
+    kind: OCIRepository
+    name: trek
+  interval: 1h
+  timeout: 10m
+  values:
+    controllers:
+      trek:
+        replicas: 1
+        strategy: Recreate
+        annotations:
+          reloader.stakater.com/auto: "true"
+        containers:
+          app:
+            image:
+              repository: docker.io/mauriceboe/trek
+              tag: 5.2.2@sha256:593377c1aa873fca6d5b513b00abde369fbcfae22ec57754bf1a287e2682d1ee
+            env:
+              TZ: America/New_York
+              PORT: "3000"
+              APP_URL: https://travel.${SECRET_DOMAIN}
+              ALLOWED_ORIGINS: https://travel.${SECRET_DOMAIN}
+              # One hop: Envoy. TLS ends there, so cookies are Secure and
+              # plain-HTTP requests are redirected.
+              TRUST_PROXY: "1"
+              FORCE_HTTPS: "true"
+              # Pocket ID only. Password login and password registration are
+              # off and cannot be turned back on from the admin panel. With
+              # OIDC_ONLY no admin/password account is seeded; the FIRST
+              # Pocket ID login becomes admin, so Ryan signs in first
+              # (docs/apps/trek.md). After that, admin follows the Pocket ID
+              # group `admins`. The client secret is OIDC_CLIENT_SECRET from
+              # Secret trek-env. The redirect is APP_URL/api/auth/oidc/callback.
+              OIDC_ISSUER: https://id.${SECRET_DOMAIN}
+              OIDC_CLIENT_ID: trek
+              OIDC_DISPLAY_NAME: Pocket ID
+              OIDC_SCOPE: openid email profile groups
+              OIDC_ONLY: "true"
+              OIDC_ADMIN_CLAIM: groups
+              OIDC_ADMIN_VALUE: admins
+              # Nothing to liketrek.com. TREK_SERVICES=auto (the default)
+              # registers an installation key with places/photon/valhalla
+              # .liketrek.com a few minutes after start and daily after;
+              # place search would go to places.liketrek.com. Off, search
+              # falls back to Nominatim and routing to OSRM. The network
+              # policy below does not allow liketrek.com either.
+              TREK_SERVICES: "off"
+              TREK_PLACES_ENABLED: "false"
+              TREK_PLACES_CONTRIBUTE: "off"
+              # Plugins are on by default and install code from a registry
+              # on raw.githubusercontent.com. Off: no third-party code runs
+              # in the pod beyond the pinned image.
+              TREK_PLUGINS_ENABLED: "false"
+              # Nearby search and the map's POI layer ask these Overpass
+              # mirrors together, and the first good answer wins. This is
+              # upstream's default list minus overpass-api.de, which is
+              # pinned to loopback below (hostAliases).
+              OVERPASS_URL: >-
+                https://maps.mail.ru/osm/tools/overpass/api/interpreter,https://overpass.kumi.systems/api/interpreter,https://overpass.private.coffee/api/interpreter
+              LOG_LEVEL: info
+            envFrom:
+              - secretRef:
+                  name: trek-env
+            probes:
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /api/health
+                    port: 3000
+                  periodSeconds: 30
+                  timeoutSeconds: 5
+                  failureThreshold: 3
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /api/health/ready
+                    port: 3000
+                  periodSeconds: 10
+                  timeoutSeconds: 5
+                  failureThreshold: 3
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /api/health
+                    port: 3000
+                  periodSeconds: 5
+                  failureThreshold: 60
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop:
+                  - ALL
+            resources:
+              # Upstream chart: 100m/256Mi, limit 512Mi. The booking import
+              # runs kitinerary-extractor on uploaded PDFs, so more headroom.
+              requests:
+                cpu: 50m
+                memory: 256Mi
+              limits:
+                cpu: "1"
+                memory: 1Gi
+    defaultPodOptions:
+      # overpass-api.de resolves to loopback, so a request to it is refused
+      # at once. TREK 5.2.2 fetches place details from Nominatim AND a
+      # hard-coded overpass-api.de (osm.client, 10s abort) and waits for
+      # both, while the browser gives up after 8s. With overpass-api.de
+      # overloaded (502s and 10s hangs, 5 Dec 2026), every place added to
+      # the map showed no details. Refused, the details come from Nominatim
+      # alone (name, address, website, phone, opening hours and wikidata
+      # are in its extratags) in well under a second. Remove this when
+      # upstream stops waiting on Overpass. See docs/apps/trek.md.
+      hostAliases:
+        - ip: 127.0.0.1
+          hostnames:
+            - overpass-api.de
+      # ndots:1 so id.holthome.net resolves as an absolute name first and the
+      # toFQDNs rule for it matches (the same fix as replog).
+      dnsConfig:
+        options:
+          - name: ndots
+            value: "1"
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+    service:
+      app:
+        controller: trek
+        ports:
+          http:
+            port: 3000
+    persistence:
+      # The PVCs are in pvc.yaml so the VolSync backups (../backup) can
+      # name them.
+      data:
+        existingClaim: trek-data
+        globalMounts:
+          - path: /app/data
+      uploads:
+        existingClaim: trek-uploads
+        globalMounts:
+          - path: /app/uploads
+      # The root filesystem is read-only. Node, multer and kitinerary
+      # (XDG_CACHE_HOME=/tmp/kf6-cache) write here.
+      tmp:
+        type: emptyDir
+        globalMounts:
+          - path: /tmp
+    # The pod's allow policy, here rather than in ciliumnetworkpolicy.yaml
+    # because the toFQDNs name uses ${SECRET_DOMAIN}. Default deny is in the
+    # file.
+    rawResources:
+      policy:
+        forceRename: trek
+        manifest:
+          apiVersion: cilium.io/v2
+          kind: CiliumNetworkPolicy
+          # In: 3000 from envoy-internal only. Probes come from the kubelet.
+          # Out: DNS, Pocket ID, and the public internet on 80 and 443,
+          # with every private, CGNAT and link-local range excluded (the same
+          # shape as the VolSync movers). A named allowlist broke real
+          # features: Unsplash cover search, link previews in trip chat and
+          # place-website enrichment fetch whatever host the user picks.
+          # TREK's own SSRF guard also refuses private addresses
+          # (ALLOW_INTERNAL_NETWORK stays unset). liketrek.com is blocked by
+          # configuration, not here: TREK_SERVICES=off and
+          # TREK_PLACES_ENABLED=false stop every call to it, and Cilium
+          # cannot deny a DNS name inside an allowed CIDR.
+          # See docs/apps/trek.md.
+          spec:
+            endpointSelector:
+              matchLabels:
+                app.kubernetes.io/name: trek
+                app.kubernetes.io/controller: trek
+            ingress:
+              - fromEndpoints:
+                  - matchLabels:
+                      k8s:io.kubernetes.pod.namespace: network
+                      gateway.envoyproxy.io/owning-gateway-name: envoy-internal
+                toPorts:
+                  - ports:
+                      - port: "3000"
+                        protocol: TCP
+            egress:
+              - toEndpoints:
+                  - matchLabels:
+                      k8s:io.kubernetes.pod.namespace: kube-system
+                      k8s:k8s-app: kube-dns
+                toPorts:
+                  - ports:
+                      - port: "53"
+                        protocol: ANY
+                    rules:
+                      dns:
+                        - matchPattern: "*"
+              # Pocket ID resolves to a LAN address, which the CIDR rule
+              # below excludes.
+              - toFQDNs:
+                  - matchName: id.${SECRET_DOMAIN}
+                toPorts:
+                  - ports:
+                      - port: "443"
+                        protocol: TCP
+              - toCIDRSet:
+                  - cidr: 0.0.0.0/0
+                    except:
+                      - 10.0.0.0/8
+                      - 100.64.0.0/10
+                      - 169.254.0.0/16
+                      - 172.16.0.0/12
+                      - 192.168.0.0/16
+                toPorts:
+                  - ports:
+                      - port: "443"
+                        protocol: TCP
+                      - port: "80"
+                        protocol: TCP
