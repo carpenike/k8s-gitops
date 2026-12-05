@@ -46,7 +46,7 @@ ARG CUA_DRIVER_X86_64_SHA256=2d085cffe0fc1c7cb93286ae81aa4d0dd4d7c667649f6f2f19a
 ARG CUA_DRIVER_ARM64_SHA256=9110403e308ca5b2d0ae23d3225b4e966661f5ac18481fecdcac0114ac91a490
 # k8s-gitops: exact Playwright version instead of playwright@1.
 # renovate: datasource=npm depName=playwright
-ARG PLAYWRIGHT_VERSION=1.65.1
+ARG PLAYWRIGHT_VERSION=1.65.2
 ARG TARGETARCH
 
 ENV DEBIAN_FRONTEND=noninteractive \
