@@ -39,7 +39,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: provision
-          image: docker.io/openproject/openproject:17.9.8-slim@sha256:9555489b1ec84c53275dbf63c4c101e7002222e6f273d7fc10e8ff18f8f726c0
+          image: docker.io/openproject/openproject:18.0.1-slim@sha256:8dc8ce665d08be13f30b9949aba683773941cffc3740e6edbd2da03252e3f3b3
           command:
             - bash
             - -c
