@@ -56,7 +56,7 @@ spec:
             image:
               repository: docker.io/stalwartlabs/stalwart
               # renovate: datasource=docker depName=docker.io/stalwartlabs/stalwart
-              tag: v1.2.1@sha256:ed3153af935f0125ed0424b2a6d7d5891915a9249189dda76860a27f906b64ea
+              tag: v1.2.3@sha256:73444fbe4c57f17dd63eb0b602c3377d46089fc6887730e8eede34d7108d3191
             args:
               - --config
               - /etc/stalwart/config.json
