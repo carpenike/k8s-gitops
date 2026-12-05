@@ -75,7 +75,7 @@ spec:
             image:
               repository: ghcr.io/koush/scrypted
               # renovate: datasource=docker depName=ghcr.io/koush/scrypted
-              tag: v0.148.14-noble-full@sha256:f5151ecb2a6a5d106708485a901cf813680a313d9b95b2c4c77871b3fc471bbd
+              tag: v0.149.0-noble-full@sha256:a070dab1a3fe886cbb6f2cb343f8e76dbbc261c8fc5ed78c3f1de5dd6c4b46a6
             env:
               TZ: America/New_York
               SCRYPTED_NVR_VOLUME: /nvr
