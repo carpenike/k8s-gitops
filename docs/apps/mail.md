@@ -301,9 +301,10 @@ with implicit TLS. The egress policy already allows 465 to public IPv4.
      "protocol": "smtp",
      "implicitTls": true,
      "allowInvalidCerts": false,
-     "authUsername": "<smtp2go_username>",
-     "authSecret": {"@type": "EnvironmentVariable",
-                    "variableName": "STALWART_SMTP2GO_PASSWORD"}
+     "auth": {"@type": "Basic",
+              "username": "<smtp2go_username>",
+              "secret": {"@type": "EnvironmentVariable",
+                         "variableName": "STALWART_SMTP2GO_PASSWORD"}}
    }'
    ```
 
@@ -379,7 +380,7 @@ Planning Center as the sender. The edge delivers it unchanged.
 6. **Route.** `MtaRoute/Relay` `edge` to
    `mx-edge-relay.mail.svc.cluster.local` port 587, `implicitTls` false,
    `allowInvalidCerts` true (it connects by Service name, inside the
-   tailnet), user `relay@mx.holthome.net`, secret
+   tailnet), `auth` Basic with user `relay@mx.holthome.net` and secret
    EnvironmentVariable `STALWART_EDGE_RELAY_PASSWORD`. Then
    MtaOutboundStrategy `route` gains `rcpt_domain == 'mail.grokbot.com'`
    → `'edge'` between `'local'` and the SMTP2GO `else`.
@@ -495,6 +496,29 @@ recovery admin, over JMAP or in the WebUI. For 1.2 there were two:
   upgrade does not refresh it. Run `x:Action/set` with
   `{"@type": "UpdateApps"}` (Management › Actions in the WebUI) to fetch
   it now.
+
+For 1.2.2 (taken with 1.2.3, from 1.2.1) there were two more:
+
+- Relay credentials. 1.2.2 replaced a Relay route's `authUsername` and
+  `authSecret` with one `auth` setting and does not carry the old
+  fields over. Until a route gets `auth` back it relays without
+  logging in, SMTP2GO refuses, and outbound mail waits in the queue.
+  Set it on both routes, `smtp2go` and `edge`, with `x:MtaRoute/set`:
+  `{"auth": {"@type": "Basic", "username": "<user>", "secret":
+  {"@type": "EnvironmentVariable", "variableName": "<variable>"}}}`,
+  with `STALWART_SMTP2GO_PASSWORD` and `STALWART_EDGE_RELAY_PASSWORD`.
+  Then run `ReloadSettings` and send a test message to an outside
+  address.
+- Spam filter rules 3.0.5 or later, so the new QR code tags are scored:
+  `x:Action/set` with `{"@type": "SpamFilterMaintenance",
+  "maintenanceType": "updateRules"}`.
+
+1.2.3 renamed `archiveDeletedItemsFor` to `archiveDeletedEmailsFor`.
+Nothing here sets it. Its IMAP fix is the reason for the upgrade: Apple
+Mail pipelines FETCH commands, 1.2.1 could interleave a large reply with
+the next one, and Mail on the iPhone dropped the connection and
+reconnected every two seconds while syncing the 59,000-message inbox
+("Connecting…", then "Checking for Mail…", over and over).
 
 ## Restore
 
