@@ -70,6 +70,12 @@ spec:
               # on raw.githubusercontent.com. Off: no third-party code runs
               # in the pod beyond the pinned image.
               TREK_PLUGINS_ENABLED: "false"
+              # Nearby search and the map's POI layer ask these Overpass
+              # mirrors together, and the first good answer wins. This is
+              # upstream's default list minus overpass-api.de, which is
+              # pinned to loopback below (hostAliases).
+              OVERPASS_URL: >-
+                https://maps.mail.ru/osm/tools/overpass/api/interpreter,https://overpass.kumi.systems/api/interpreter,https://overpass.private.coffee/api/interpreter
               LOG_LEVEL: info
             envFrom:
               - secretRef:
@@ -120,6 +126,19 @@ spec:
                 cpu: "1"
                 memory: 1Gi
     defaultPodOptions:
+      # overpass-api.de resolves to loopback, so a request to it is refused
+      # at once. TREK 5.2.2 fetches place details from Nominatim AND a
+      # hard-coded overpass-api.de (osm.client, 10s abort) and waits for
+      # both, while the browser gives up after 8s. With overpass-api.de
+      # overloaded (502s and 10s hangs, 5 Dec 2026), every place added to
+      # the map showed no details. Refused, the details come from Nominatim
+      # alone (name, address, website, phone, opening hours and wikidata
+      # are in its extratags) in well under a second. Remove this when
+      # upstream stops waiting on Overpass. See docs/apps/trek.md.
+      hostAliases:
+        - ip: 127.0.0.1
+          hostnames:
+            - overpass-api.de
       # ndots:1 so id.holthome.net resolves as an absolute name first and the
       # toFQDNs rule for it matches (the same fix as replog).
       dnsConfig:
