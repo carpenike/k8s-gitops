@@ -115,6 +115,30 @@ TREK's own SSRF guard (`server/src/utils/ssrfGuard.ts`) blocks loopback,
 link-local, metadata and RFC-1918 addresses. `ALLOW_INTERNAL_NETWORK`
 stays unset.
 
+### Overpass
+
+Place details for an OpenStreetMap place come from two sources. TREK
+5.2.2 asks Nominatim's `/lookup` and a hard-coded `overpass-api.de` at
+the same time, and waits for both. The Overpass call has a 10s abort,
+and the browser gives up on the details request after 8s.
+
+On 5 Dec 2026, overpass-api.de was overloaded: it returned 502s or
+hung for 10s. Every place added to the map showed no details, while
+the server finished the lookup about two seconds after the browser had
+stopped waiting.
+
+The fix is in the pod spec:
+
+- `hostAliases` points `overpass-api.de` at `127.0.0.1`. A connection to
+  it is refused at once, so the details come from Nominatim alone.
+  Nominatim's extratags carry the website, phone, opening hours and
+  wikidata.
+- `OVERPASS_URL` lists upstream's other three mirrors for nearby search
+  and the POI layer.
+
+Remove both when upstream stops waiting on Overpass for details, or
+when overpass-api.de is reliable again.
+
 ## Other exposure
 
 - The MCP addon is off by default. Its paths, `/mcp`, `/oauth` and
