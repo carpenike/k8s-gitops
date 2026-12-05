@@ -26,7 +26,7 @@ spec:
             image:
               repository: ghcr.io/berriai/litellm
               # renovate: datasource=docker depName=ghcr.io/berriai/litellm
-              tag: 1.111.1@sha256:83ead050a8e93842f3468a6cad3c43a0abb267915cdc84a0db8354cfd42dfd7c
+              tag: 1.112.2@sha256:3c608333c550304e7fbfa2bcfc0cb9d6a901bba99d9b797d0ea1e3dcb268ed6f
             args:
               - --config
               - /app/config.yaml
