@@ -43,7 +43,7 @@ spec:
               # The tag and digest Forge runs (hosts/forge/services/teslamate.nix).
               # The cluster must not run an OLDER TeslaMate than the one that
               # last migrated the database.
-              tag: 4.4.0@sha256:c85b3d447502683ed7bf12fb478e0dae9a985fe975ac22cccb64faeb4c4a5d31
+              tag: 4.5.0@sha256:a285b02171a789cf2af5075502d2ec9034b58a42db777a30ae86aef2d0c12af4
             env:
               TZ: America/New_York
               # Bind IPv4 explicitly; the default is an IPv6 any-address socket.
