@@ -2,8 +2,9 @@
 
 [TREK](https://github.com/liketrek/TREK) is a self-hosted trip planner:
 itineraries, maps, budgets, packing lists, bookings and shared trips.
-It runs at `https://travel.holthome.net` (`travel.${SECRET_DOMAIN}`),
-on the internal gateway only. Manifests: `kubernetes/apps/trek/`.
+It runs at `https://travel.holthome.net` (`travel.${SECRET_DOMAIN}`).
+The name is on both gateways: public through the Cloudflare tunnel since
+6 Dec 2026, and internal for the LAN. Manifests: `kubernetes/apps/trek/`.
 
 It is third-party (AGPL-3.0, image `docker.io/mauriceboe/trek`), so
 this page records what was checked in the upstream source before it was
@@ -82,7 +83,7 @@ releases from the server. Renovate does the updating.
 The pod's CiliumNetworkPolicy, inside the HelmRelease's `rawResources`,
 allows these and nothing else:
 
-- In: port 3000, from `envoy-internal` only.
+- In: port 3000, from `envoy-external` and `envoy-internal`.
 - Out: DNS, `id.holthome.net`, and the public internet on 80 and 443.
   Private, CGNAT and link-local ranges are excluded.
 
@@ -139,13 +140,60 @@ The fix is in the pod spec:
 Remove both when upstream stops waiting on Overpass for details, or
 when overpass-api.de is reliable again.
 
+## Public exposure and MCP
+
+Ryan asked on 6 Dec 2026 for TREK to be public, so his AI tools can use
+TREK's MCP server. HTTPRoute `trek` is on `envoy-external` and
+`envoy-internal`, labelled `native`, the same shape as replog and
+homelab-mcp.
+
+The gateway's own Pocket ID login can't stay on the public path. AI
+clients call `/mcp`, `/oauth/*` and `/.well-known/*` with bearer tokens
+that TREK issues, and they can't complete a browser login at Envoy.
+TREK's own login is the gate instead:
+
+- Sign-in is Pocket ID only (`OIDC_ONLY`). The `trek` client is limited
+  to the `family` group, so a Pocket ID account outside it can't get in.
+- An AI client gets a token only through TREK's OAuth 2.1 consent screen.
+  That screen needs a signed-in TREK user, who picks the scopes. Revoke
+  tokens and sessions under Admin, MCP Access.
+- Clients that need no browser are machine clients (`client_credentials`,
+  scoped). TREK still offers static API tokens (`trek_...`); avoid
+  them. They have full access and never expire, and upstream has
+  deprecated them.
+
+These parts answer without a session, as the OAuth and MCP specs
+require:
+
+- `/.well-known/*` discovery.
+- `/oauth/register` (dynamic client registration). A registered client
+  still needs a family member's consent before it gets any token.
+- `/mcp`, which returns 401 without a token, or 403 while the addon is
+  off.
+- The login page, `/api/health`, and any share or calendar-feed link a
+  user creates. Those links carry their own random token. Turn them off
+  per trip if a link should not be public.
+
+Rate limits and audit entries are keyed on the client address. With
+`TRUST_PROXY=1`, a request through the tunnel shows the cloudflared pod
+address rather than the visitor's. Raising it to 2 would let a LAN
+client forge `X-Forwarded-For`. It stays at 1.
+
+Cloudflare refuses request bodies over 100 MB. A backup restore larger
+than that has to be done from the LAN name. File uploads (50 MB) are
+under the limit.
+
+### Turning MCP on
+
+1. In TREK, open Admin, then Addons, and enable `mcp`. `APP_URL` is already the
+   public `https://travel.holthome.net`, so OAuth discovery advertises
+   the right issuer.
+2. In Claude, add a custom connector with URL
+   `https://travel.holthome.net/mcp`. It finds the OAuth metadata, and
+   you approve the scopes on TREK's consent screen.
+
 ## Other exposure
 
-- The MCP addon is off by default. Its paths, `/mcp`, `/oauth` and
-  `/.well-known`, answer any CORS origin by design. HTTPRoute rule
-  `deny-mcp` returns a 404 from Envoy for all three, so they never
-  reach the pod. To use TREK's MCP later, remove that rule and turn on
-  the addon.
 - Booking import runs KDE `kitinerary-extractor` on uploaded EML, PDF and
   pkpass files. That parser is the largest attack surface, and only
   signed-in users can reach it.

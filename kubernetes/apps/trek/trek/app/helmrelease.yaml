@@ -185,7 +185,8 @@ spec:
         manifest:
           apiVersion: cilium.io/v2
           kind: CiliumNetworkPolicy
-          # In: 3000 from envoy-internal only. Probes come from the kubelet.
+          # In: 3000 from envoy-external and envoy-internal. Probes come from
+          # the kubelet.
           # Out: DNS, Pocket ID, and the public internet on 80 and 443,
           # with every private, CGNAT and link-local range excluded (the same
           # shape as the VolSync movers). A named allowlist broke real
@@ -204,6 +205,9 @@ spec:
                 app.kubernetes.io/controller: trek
             ingress:
               - fromEndpoints:
+                  - matchLabels:
+                      k8s:io.kubernetes.pod.namespace: network
+                      gateway.envoyproxy.io/owning-gateway-name: envoy-external
                   - matchLabels:
                       k8s:io.kubernetes.pod.namespace: network
                       gateway.envoyproxy.io/owning-gateway-name: envoy-internal
