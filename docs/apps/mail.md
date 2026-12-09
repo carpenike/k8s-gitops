@@ -9,6 +9,7 @@ webmail).
 | `kubernetes/apps/mail/stalwart/app` | Server, bucket claim, certificate, route, network policy |
 | `kubernetes/apps/mail/stalwart/backup` | Hourly copy of the blob bucket to R2 |
 | `kubernetes/apps/mail/bulwark/app` | Bulwark webmail ([Webmail](#webmail)) |
+| `kubernetes/apps/mail/unbound/app` | Recursive resolver for Stalwart's mail lookups ([Resolver](#resolver)) |
 | `kubernetes/apps/cnpg-system/postgres17/app` | Role and database `stalwart`, and Secret `stalwart-db` |
 
 ## Storage
@@ -266,6 +267,54 @@ Setup, in order:
 6. Check against the Cloudflare nameserver, not the MikroTik, and diff
    the apex TXT records against step 3. Restore anything that went
    missing other than the old SPF.
+
+## Resolver
+
+Stalwart's own DNS lookups (MX, SPF, DKIM, DMARC, PTR, TLSA and the DNS
+blocklists) go to unbound in `kubernetes/apps/mail/unbound`, two replicas
+behind Service address `10.43.0.53` port 53. unbound resolves from the
+root servers itself.
+
+Before it, the DnsResolver object was `System`: CoreDNS, then the router,
+then public resolvers. Spamhaus, URIBL, DNSWL and SenderScore answer
+queries that come through a large shared resolver with a "blocked" code
+instead of a listing, so every blocklist check came back
+`*_BLOCKED_OPENRESOLVER` and added nothing to the spam score. The spam
+classifier's `learnSpamFromRblHits` had nothing to learn from either. The
+SERVERS VLAN has no port-53 redirect to AdGuard (network-config,
+`docs/mikrotik-site-slc.md`), so unbound's queries leave as sent. Do not
+test this from a Wi-Fi client: WIRELESS redirects port 53 to AdGuard, and
+`dig @<any server>` there gets AdGuard's answer.
+
+unbound forwards three zones to CoreDNS (`10.43.0.10`) so their answers
+do not change: `cluster.local` (route `edge` names
+`mx-edge-relay.mail.svc.cluster.local`), `holthome.net` (the router
+answers some names there with LAN addresses) and `10.in-addr.arpa`.
+
+Only mail lookups use it. Stalwart's HTTP client (OIDC, S3, ACME) and the
+database connection resolve through the pod's `resolv.conf`.
+
+Setting it, once unbound is running:
+
+```sh
+stalwart-cli update DnsResolver --json '{
+  "@type": "Custom",
+  "servers": {"0": {"address": "10.43.0.53", "port": 53, "protocol": "udp"}},
+  "maxConcurrentRequests": 1
+}'
+```
+
+With JMAP, the same patch is `x:DnsResolver/set` on `singleton`. There is
+one server on purpose. The resolver library may prefer whichever server
+answers fastest, so listing CoreDNS as a fallback would bring the blocked
+answers back. With unbound down, lookups fail and inbound SMTP answers
+4xx, which senders retry. To undo, set `{"@type": "System"}`.
+
+Check it with the spam classifier on a sample message
+(`x:Action/set`, `ClassifySpam`): the result should carry no tag ending
+in `_BLOCKED_OPENRESOLVER`. Spamhaus's test address `127.0.0.2` returns
+`127.0.0.2`, `127.0.0.4` and `127.0.0.10` from
+`2.0.0.127.zen.spamhaus.org`; a blocked resolver gets `127.255.255.254`.
 
 ## Outbound
 
