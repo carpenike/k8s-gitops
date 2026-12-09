@@ -27,7 +27,7 @@ spec:
 # because Stalwart trusts that listener's mail as already filtered. Probes
 # are exec, so there is no host rule.
 #
-# Egress: cluster DNS, postgres17 (data and search stores), the Ceph RGW
+# Egress: cluster DNS, the unbound resolver for mail lookups, postgres17 (data and search stores), the Ceph RGW
 # (blob store; Service port 80, pod port 8080; policy matches the pod), the
 # Tailscale egress proxy for the edge relay's 587 (route "edge", ADR 0014),
 # and public IPv4 on the ports mail delivery and its lookups use. 25 is direct
@@ -121,6 +121,16 @@ spec:
       toPorts:
         - ports:
             - port: "53"
+              protocol: ANY
+    # Mail lookups through the namespace's recursive resolver
+    # (../../unbound), on the container port behind Service port 53.
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: unbound
+            app.kubernetes.io/controller: unbound
+      toPorts:
+        - ports:
+            - port: "1053"
               protocol: ANY
     - toEndpoints:
         - matchLabels:
