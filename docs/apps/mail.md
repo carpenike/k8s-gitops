@@ -299,16 +299,35 @@ Setting it, once unbound is running:
 ```sh
 stalwart-cli update DnsResolver --json '{
   "@type": "Custom",
-  "servers": {"0": {"address": "10.43.0.53", "port": 53, "protocol": "udp"}},
+  "servers": {
+    "0": {"address": "10.43.0.53", "port": 53, "protocol": "udp"},
+    "1": {"address": "10.43.0.53", "port": 53, "protocol": "tcp"}
+  },
   "maxConcurrentRequests": 1
 }'
+stalwart-cli create Action/ReloadSettings
 ```
 
-With JMAP, the same patch is `x:DnsResolver/set` on `singleton`. There is
-one server on purpose. The resolver library may prefer whichever server
-answers fastest, so listing CoreDNS as a fallback would bring the blocked
-answers back. With unbound down, lookups fail and inbound SMTP answers
-4xx, which senders retry. To undo, set `{"@type": "System"}`.
+With JMAP, the same patch is `x:DnsResolver/set` on `singleton`, then an
+`x:Action/set` that creates `ReloadSettings`. Saving the object does not
+change the running resolver; the reload does, without dropping
+connections.
+
+The second entry is the same address over TCP. Stalwart keeps DANE on
+only when a `Custom` resolver has a `tcp` or `tls` server; without one the
+reload warns "The configured DNS resolver cannot validate DNSSEC" and
+turns DANE off. `System` uses TCP on its own, so it never needed this.
+
+Both entries are unbound on purpose. The resolver library may prefer
+whichever server answers fastest, so listing CoreDNS as a fallback would
+bring the blocked answers back. With unbound down, lookups fail and
+inbound SMTP answers 4xx, which senders retry. To undo, set
+`{"@type": "System"}` and reload.
+
+Answers cached before the switch stay until their TTL runs out, so for
+the first hour a blocklist tag can still read `_BLOCKED_OPENRESOLVER` for
+a name or address that was looked up before. Check with names that were
+not.
 
 Check it with the spam classifier on a sample message
 (`x:Action/set`, `ClassifySpam`): the result should carry no tag ending
