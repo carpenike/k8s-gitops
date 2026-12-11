@@ -77,7 +77,7 @@ spec:
               # input is on. The floating tag moves on every rebuild build;
               # Renovate re-pins the digest (docs/apps/hermes.md "Updating the
               # images").
-              tag: v0.23.4@sha256:21ff304a1f8481fcfd379b9df59e09340d4fc682a3500f8b42c33bff1e9fda34
+              tag: v0.23.4@sha256:66e980a90cc35c12148f050a322001422e3f50611a8d4b7052201b6cad7eabbb
             # The image's entrypoint bootstraps $HERMES_HOME (seeding config
             # and bundled skills), then runs an executable first argument
             # as-is (docker/main-wrapper.sh). Only the keys git owns are set;
