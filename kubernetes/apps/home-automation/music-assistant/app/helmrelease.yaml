@@ -76,7 +76,7 @@ spec:
             image: &image
               repository: ghcr.io/music-assistant/server
               # renovate: datasource=docker depName=ghcr.io/music-assistant/server
-              tag: 2.10.6@sha256:45fdb050e06962097a07feeb092606ad119fac17965c8228a57146448d5fa772
+              tag: 2.10.16@sha256:438e425a7490754c6319e7fbacbbd409680922e22a10a991c6b4425101f9c3f6
             command:
               - python3
               - /etc/music-assistant/managed-settings.py
