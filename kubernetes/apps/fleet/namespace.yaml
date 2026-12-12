@@ -1,0 +1,13 @@
+---
+# fleet: Fleet (https://github.com/fleetdm/fleet), the osquery fleet
+# manager, at fleet.${SECRET_DOMAIN} on envoy-internal. Fleet, MySQL 8.4
+# and Redis, each its own pod. Restricted: every pod runs non-root with no
+# capabilities. See docs/apps/fleet.md.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: fleet
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted

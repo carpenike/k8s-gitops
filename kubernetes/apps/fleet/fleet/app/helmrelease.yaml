@@ -1,0 +1,303 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/helm.toolkit.fluxcd.io/helmrelease_v2.json
+# Fleet (https://github.com/fleetdm/fleet, MIT for the free tier), the
+# osquery fleet manager, at https://fleet.${SECRET_DOMAIN}. Built from
+# Fleet's guide "Deploy Fleet on Kubernetes" (Option B: MySQL and Redis
+# installed separately), in app-template. See docs/apps/fleet.md.
+#
+# Three controllers, each its own pod:
+#   fleet   fleet serve on 8080, plain HTTP; TLS ends at Envoy. Its init
+#           container runs `fleet prepare db`, which applies pending
+#           migrations and is a no-op on a current database. Upstream's
+#           chart runs the same command as a pre-upgrade Helm hook Job.
+#   mysql   MySQL 8.4 LTS. Fleet needs MySQL (8.0.44+, tested on 8.4) and
+#           does not support Postgres or MariaDB, so the CNPG cluster
+#           cannot serve it. Upstream calls its bundled MySQL sub-chart
+#           dev/test only; this is the same single instance, with a Ceph
+#           volume and VolSync backups (../backup).
+#   redis   Live-query results and caches. No volume: Fleet rebuilds both.
+#           Same image as grafana-oncall's broker.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: fleet
+spec:
+  chartRef:
+    kind: OCIRepository
+    name: fleet
+  interval: 1h
+  timeout: 15m
+  values:
+    controllers:
+      fleet:
+        replicas: 1
+        strategy: RollingUpdate
+        annotations:
+          reloader.stakater.com/auto: "true"
+        initContainers:
+          migrate:
+            image: &fleetImage
+              repository: docker.io/fleetdm/fleet
+              tag: v4.96.0@sha256:43462c4d02d7fb147c876eef17d2a0fabb5eb9801e14a13fa0bbf2d4d28042d2
+            command:
+              - /bin/sh
+              - -c
+              # MySQL can still be starting on the first deploy; retry for
+              # up to five minutes before failing the pod.
+              - |
+                for i in $(seq 1 30); do
+                  /usr/bin/fleet prepare db --no-prompt && exit 0
+                  echo "prepare db failed, retry $i/30 in 10s"; sleep 10
+                done
+                exit 1
+            env: &fleetEnv
+              FLEET_MYSQL_ADDRESS: fleet-mysql:3306
+              FLEET_MYSQL_DATABASE: fleet
+              FLEET_MYSQL_USERNAME: fleet
+              FLEET_REDIS_ADDRESS: fleet-redis:6379
+              FLEET_SERVER_ADDRESS: 0.0.0.0:8080
+              FLEET_SERVER_TLS: "false"
+              FLEET_LOGGING_JSON: "true"
+              # osquery status and result logs go to the container's
+              # stdout, so the cluster's log pipeline keeps them, rather
+              # than upstream's default files on a 20Gi volume.
+              FLEET_OSQUERY_STATUS_LOG_PLUGIN: stdout
+              FLEET_OSQUERY_RESULT_LOG_PLUGIN: stdout
+              FLEET_VULNERABILITIES_DATABASES_PATH: /tmp/vulndbs
+            envFrom: &fleetEnvFrom
+              - secretRef:
+                  name: fleet-secret
+            securityContext: &restricted
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop:
+                  - ALL
+            resources:
+              requests:
+                cpu: 10m
+                memory: 64Mi
+              limits:
+                memory: 512Mi
+        containers:
+          app:
+            image: *fleetImage
+            command:
+              - /usr/bin/fleet
+              - serve
+            env: *fleetEnv
+            envFrom: *fleetEnvFrom
+            probes:
+              # /healthz checks MySQL and Redis, as upstream's chart probes.
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /healthz
+                    port: 8080
+                  periodSeconds: 30
+                  timeoutSeconds: 5
+                  failureThreshold: 5
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /healthz
+                    port: 8080
+                  periodSeconds: 10
+                  timeoutSeconds: 5
+                  failureThreshold: 3
+            securityContext: *restricted
+            resources:
+              # Vulnerability processing runs in this process (upstream's
+              # vulnProcessing.dedicated=false), and upstream says it needs
+              # about 4Gi or it is OOMKilled.
+              requests:
+                cpu: 50m
+                memory: 256Mi
+              limits:
+                memory: 4Gi
+        pod:
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 3333
+            runAsGroup: 3333
+            seccompProfile:
+              type: RuntimeDefault
+      mysql:
+        replicas: 1
+        strategy: Recreate
+        annotations:
+          reloader.stakater.com/auto: "true"
+        containers:
+          app:
+            image:
+              repository: docker.io/library/mysql
+              tag: 8.4.13.1@sha256:32e5836cf9530d670b55a27114f647c7d6bca27efacb87b47f83b41e7362c378
+            args:
+              # From Fleet's docker-compose: large rows for installers and
+              # bootstrap packages.
+              - --max_allowed_packet=536870912
+              # One instance, no replica: no binary log to fill the volume.
+              - --skip-log-bin
+            env:
+              MYSQL_DATABASE: fleet
+              MYSQL_USER: fleet
+            # MYSQL_PASSWORD and MYSQL_ROOT_PASSWORD; read on first start only.
+            envFrom:
+              - secretRef:
+                  name: fleet-secret
+            probes:
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  tcpSocket:
+                    port: 3306
+                  periodSeconds: 30
+                  failureThreshold: 5
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  exec:
+                    command:
+                      - mysqladmin
+                      - ping
+                      - --silent
+                      - --protocol=socket
+                  periodSeconds: 10
+                  failureThreshold: 3
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  tcpSocket:
+                    port: 3306
+                  periodSeconds: 5
+                  failureThreshold: 60
+            securityContext:
+              allowPrivilegeEscalation: false
+              # The image's entrypoint writes outside the data directory on
+              # first init; not verified with a read-only root.
+              readOnlyRootFilesystem: false
+              capabilities:
+                drop:
+                  - ALL
+            resources:
+              requests:
+                cpu: 50m
+                memory: 512Mi
+              limits:
+                memory: 2Gi
+        pod:
+          # The image's mysql user. Started as that user, the entrypoint
+          # skips its chown and gosu and runs mysqld directly.
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 999
+            runAsGroup: 999
+            fsGroup: 999
+            fsGroupChangePolicy: OnRootMismatch
+            seccompProfile:
+              type: RuntimeDefault
+      redis:
+        replicas: 1
+        strategy: Recreate
+        containers:
+          app:
+            image:
+              repository: docker.io/library/redis
+              tag: 8.12-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
+            args:
+              - --save
+              - ""
+              - --appendonly
+              - "no"
+            probes:
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  tcpSocket:
+                    port: 6379
+                  periodSeconds: 30
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  exec:
+                    command:
+                      - redis-cli
+                      - ping
+                  periodSeconds: 10
+            securityContext: *restricted
+            resources:
+              requests:
+                cpu: 10m
+                memory: 32Mi
+              limits:
+                memory: 512Mi
+        pod:
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 999
+            runAsGroup: 999
+            seccompProfile:
+              type: RuntimeDefault
+    service:
+      fleet:
+        controller: fleet
+        ports:
+          http:
+            port: 8080
+      mysql:
+        controller: mysql
+        ports:
+          mysql:
+            port: 3306
+      redis:
+        controller: redis
+        ports:
+          redis:
+            port: 6379
+    persistence:
+      mysql:
+        existingClaim: fleet-mysql
+        advancedMounts:
+          mysql:
+            app:
+              - path: /var/lib/mysql
+      # Vulnerability feeds (several hundred MB, re-downloaded as needed)
+      # and Fleet's scratch space; the root filesystem is read-only.
+      fleet-tmp:
+        type: emptyDir
+        sizeLimit: 4Gi
+        advancedMounts:
+          fleet:
+            migrate:
+              - path: /tmp
+            app:
+              - path: /tmp
+      # Separate emptyDirs, not subPaths: kubelet creates subPath
+      # directories as root, and this pod runs as 999.
+      mysql-run:
+        type: emptyDir
+        advancedMounts:
+          mysql:
+            app:
+              - path: /var/run/mysqld
+      mysql-tmp:
+        type: emptyDir
+        advancedMounts:
+          mysql:
+            app:
+              - path: /tmp
+      redis-data:
+        type: emptyDir
+        advancedMounts:
+          redis:
+            app:
+              - path: /data

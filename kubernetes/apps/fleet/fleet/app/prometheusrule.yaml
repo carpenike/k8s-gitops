@@ -1,0 +1,31 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/monitoring.coreos.com/prometheusrule_v1.json
+# Fleet's /metrics needs its own basic-auth settings and is not scraped.
+# This is kube-state-metrics: a Deployment that should run has no ready pod.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: fleet
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: fleet
+      rules:
+        - alert: FleetDown
+          expr: |
+            kube_deployment_status_replicas_available{namespace="fleet",deployment=~"fleet|fleet-mysql|fleet-redis"} == 0
+            unless on(deployment)
+            (
+              kube_deployment_spec_replicas{namespace="fleet",deployment=~"fleet|fleet-mysql|fleet-redis"} == 0
+            )
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: Fleet {{ $labels.deployment }} has no ready pod
+            description: >-
+              Deployment {{ $labels.deployment }} in namespace fleet has had no
+              ready pod for 15 minutes. Fleet's readiness (/healthz) also fails
+              while MySQL or Redis is down, and enrolled agents queue their
+              results until it is back (docs/apps/fleet.md).
