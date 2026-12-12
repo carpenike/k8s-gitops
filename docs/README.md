@@ -60,6 +60,7 @@ Node config and first install are next to the files they describe:
 | [teslamate.md](apps/teslamate.md) | TeslaMate car logger, moved from Forge: its database restore into postgres17, the encryption key, Grafana dashboards |
 | [replog.md](apps/replog.md) | Family workout log, moved from Forge, public at `replog.` |
 | [trek.md](apps/trek.md) | TREK trip planner at `travel.`: security review, Pocket ID client, egress, backups |
+| [fleet.md](apps/fleet.md) | Fleet osquery manager at `fleet.`: MySQL and Redis, agent paths public, console internal |
 | [website.md](apps/website.md) | The `ryanholt.net` static site, and how it shares the apex with Matrix |
 | [eat-on-target.md](apps/eat-on-target.md) | Eat On Target, the public MCP server and landing page at `eatontarget.app` |
 

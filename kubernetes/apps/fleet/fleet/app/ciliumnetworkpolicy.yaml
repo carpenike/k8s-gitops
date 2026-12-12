@@ -1,0 +1,134 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
+# Default deny for every pod in fleet. The per-pod allows are below, except
+# nothing here needs ${SECRET_DOMAIN}, so unlike trek they live in this file.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: default-deny
+spec:
+  endpointSelector: {}
+  ingress:
+    - {}
+  egress:
+    - {}
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
+# Fleet server.
+# In: 8080 from envoy-internal (everything) and envoy-external (agent
+# paths only, httproute.yaml). Probes come from the
+# kubelet.
+# Out: DNS, MySQL and Redis in this namespace, and the public internet on
+# 443 with every private, CGNAT and link-local range excluded. Vulnerability
+# processing downloads its feeds (NVD/CVE data, OVAL, MSRC, the CISA KEV
+# list and Fleet's own processed feeds on GitHub releases) from several
+# hosts that change between releases, so this is the same CIDR shape as
+# trek rather than a name list.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: fleet
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: fleet
+      app.kubernetes.io/controller: fleet
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: network
+            gateway.envoyproxy.io/owning-gateway-name: envoy-internal
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: network
+            gateway.envoyproxy.io/owning-gateway-name: envoy-external
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchPattern: "*"
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: fleet
+            app.kubernetes.io/controller: mysql
+      toPorts:
+        - ports:
+            - port: "3306"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: fleet
+            app.kubernetes.io/controller: redis
+      toPorts:
+        - ports:
+            - port: "6379"
+              protocol: TCP
+    - toCIDRSet:
+        - cidr: 0.0.0.0/0
+          except:
+            - 10.0.0.0/8
+            - 100.64.0.0/10
+            - 169.254.0.0/16
+            - 172.16.0.0/12
+            - 192.168.0.0/16
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
+# MySQL: 3306 from the Fleet pod (server and its migrate init container).
+# No egress.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: fleet-mysql
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: fleet
+      app.kubernetes.io/controller: mysql
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: fleet
+            app.kubernetes.io/controller: fleet
+      toPorts:
+        - ports:
+            - port: "3306"
+              protocol: TCP
+  egress:
+    - {}
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
+# Redis: 6379 from the Fleet pod. No egress.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: fleet-redis
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: fleet
+      app.kubernetes.io/controller: redis
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: fleet
+            app.kubernetes.io/controller: fleet
+      toPorts:
+        - ports:
+            - port: "6379"
+              protocol: TCP
+  egress:
+    - {}
