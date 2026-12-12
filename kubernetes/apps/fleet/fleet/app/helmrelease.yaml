@@ -31,7 +31,12 @@ spec:
     controllers:
       fleet:
         replicas: 1
-        strategy: RollingUpdate
+        # Recreate, so only one pod ever runs the migrate init container.
+        # With RollingUpdate, a second rollout during first start (the
+        # Secret arriving, via reloader) ran two `fleet prepare db` at once
+        # against the same database (12 Dec 2026). An upgrade costs a short
+        # outage instead; agents retry.
+        strategy: Recreate
         annotations:
           reloader.stakater.com/auto: "true"
         initContainers:
