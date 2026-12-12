@@ -59,6 +59,7 @@ Flux syncs `kubernetes/apps` from this GitHub repository. The branch in
 | Car telemetry | TeslaMate, moved off Forge: database `teslamate` on `postgres17` (restored from Forge at cutover), MQTT to EMQX, internal gateway limited to Pocket ID `admins`, dashboards in Grafana (see [teslamate.md](apps/teslamate.md)) | 4.4.0 |
 | Workout log | replog, moving off Forge, SQLite on Ceph RBD, public gateway, one replica. Merging does not move the name off Forge (see [replog.md](apps/replog.md)) | `sha-8b2a9d78ef992f6c4f8910658ef37b5fa93f7b8a` |
 | Trip planner | TREK (third-party), SQLite on Ceph RBD, public and internal gateways at `travel.<domain>` with its MCP server, its own Pocket ID client (group `family`), liketrek.com services off (see [trek.md](apps/trek.md)) | 5.2.2 |
+| Device management | Fleet (third-party, osquery), MySQL 8.4 on Ceph RBD and Redis in namespace `fleet`; console on the internal gateway with Fleet's own login, only the agent paths on the external gateway (see [fleet.md](apps/fleet.md)) | 4.96.0 |
 | Eat On Target | Public MCP server and landing page at `eatontarget.app`, external gateway, no egress, 2 to 6 replicas (see [eat-on-target.md](apps/eat-on-target.md)) | `sha-4c70705800a410bedd5324fd88b24ffe0e7bf4aa` |
 
 Chart tags that the plan did not name (spegel, CoreDNS, metrics-server,

@@ -1,0 +1,106 @@
+---
+# fleet.${SECRET_DOMAIN}: two routes on one name, the same split as trek's
+# two gateways but with different paths on each.
+#
+# fleet (envoy-internal): everything, the console, the REST API that
+# fleetctl and the console use, and the agent paths for hosts on the LAN or
+# Tailscale. Labelled app (docs/platform/gateway-auth.md): Fleet's only SSO
+# is SAML, and Pocket ID is OIDC only, so Pocket ID cannot sign in to it.
+# A gateway login in front of Fleet's own would be two logins, which the
+# repo does not allow, and would also block the agents. Fleet's own login
+# with email 2FA on every account is the one login (docs/apps/fleet.md).
+#
+# fleet-agent (envoy-external, through the Cloudflare tunnel): only the
+# paths fleetd itself calls, so laptops away from the house still check in
+# (Ryan, 12 Dec 2026). The console, /api/*/fleet/* and /api/setup are not
+# routed there and answer 404 at Envoy. This follows Fleet's guide "Which
+# API endpoints to expose to the public internet?" for travelling hosts and
+# Fleet Desktop, minus the My device page. Every one of these paths
+# authenticates the host itself: enroll needs the enroll secret, and the
+# rest need the node key, orbit node key, or device token that enrollment
+# issued. Labelled public so the gateway login does not stand in front of
+# them; fleetd cannot complete a browser login.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: fleet
+  labels:
+    gateway.holthome.net/auth: app
+spec:
+  hostnames:
+    - fleet.${SECRET_DOMAIN}
+  parentRefs:
+    - name: envoy-internal
+      namespace: network
+  rules:
+    # 300s for a large live query, a software installer upload, or a carve.
+    - name: app
+      matches:
+        - path:
+            type: PathPrefix
+            value: /
+      timeouts:
+        request: 300s
+        backendRequest: 300s
+      backendRefs:
+        - name: fleet
+          port: 8080
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: fleet-agent
+  labels:
+    gateway.holthome.net/auth: public
+spec:
+  hostnames:
+    - fleet.${SECRET_DOMAIN}
+  parentRefs:
+    - name: envoy-external
+      namespace: network
+  rules:
+    - name: agent
+      matches:
+        # osquery: enroll, config, distributed read/write, log, carve. Both
+        # spellings, as Fleet registers both.
+        - path:
+            type: PathPrefix
+            value: /api/osquery/
+        - path:
+            type: PathPrefix
+            value: /api/v1/osquery/
+        # orbit: enroll, config, scripts, software installs, device token,
+        # notifications and ping.
+        - path:
+            type: PathPrefix
+            value: /api/fleet/orbit/
+        # Fleet Desktop: its reachability check and its own config.
+        - path:
+            type: Exact
+            value: /api/fleet/device/ping
+        - path:
+            type: RegularExpression
+            value: ^/api/(v1|latest)/fleet/device/[^/]+/(desktop|ping)$
+      timeouts:
+        request: 300s
+        backendRequest: 300s
+      backendRefs:
+        - name: fleet
+          port: 8080
+---
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata:
+  name: fleet-gateway-auth
+spec:
+  from:
+    - group: gateway.envoyproxy.io
+      kind: SecurityPolicy
+      namespace: network
+  to:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: fleet
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: fleet-agent
