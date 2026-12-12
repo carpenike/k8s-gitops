@@ -1,0 +1,31 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/monitoring.coreos.com/prometheusrule_v1.json
+# TREK has no /metrics. This is kube-state-metrics: the Deployment is meant
+# to run and no pod is ready.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: trek
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: trek
+      rules:
+        - alert: TrekDown
+          expr: |
+            kube_deployment_status_replicas_available{namespace="trek",deployment="trek"} == 0
+            unless on()
+            (
+              kube_deployment_spec_replicas{namespace="trek",deployment="trek"} == 0
+            )
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: TREK has no ready pod
+            description: >-
+              The trek Deployment is supposed to run and has had no ready pod
+              for 15 minutes, so travel.<domain> is down. A FATAL line about
+              the encryption key in the log means /app/data/.encryption_key
+              and the environment disagree (docs/apps/trek.md).

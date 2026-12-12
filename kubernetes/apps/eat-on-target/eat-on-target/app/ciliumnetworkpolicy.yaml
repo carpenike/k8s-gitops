@@ -1,0 +1,166 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
+# Default deny for every pod in eat-on-target, both directions. Spec
+# section 3 rule 5: the server makes no outbound calls at run time, so it
+# gets no egress except to its own miss-counter database (miss-counter
+# below). The monthly chain check (its own CronJob pod) gets the one
+# internet egress rule further down. Phase 5b adds one egress rule to the
+# miss-counter database and nothing else. Probes come from the kubelet on
+# the host, which Cilium allows by default.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: default-deny
+spec:
+  endpointSelector: {}
+  ingress:
+    - {}
+  egress:
+    - {}
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
+# Ingress from the envoy-external proxies only, for the server and the site.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: eat-on-target
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: eat-on-target
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: network
+            gateway.envoyproxy.io/owning-gateway-name: envoy-external
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
+# Spec 9.4: the monthly chain check may reach the chains' nutrition
+# pages and the GitHub API, and nothing else. Selects the CronJob's pods
+# only, never the server or the site. FQDN rules need the L7 DNS rule so
+# Cilium's DNS proxy sees the lookups. A page that redirects to a host not
+# listed here fails, and the check opens an issue saying so.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: chain-check-egress
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: eat-on-target
+      app.kubernetes.io/controller: check-chains
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchPattern: "*"
+    - toFQDNs:
+        - matchName: www.chipotle.com
+        - matchName: cava.com
+        - matchName: www.cava.com
+        - matchName: www.sweetgreen.com
+        - matchName: www.subway.com
+        - matchName: www.fiveguys.com
+        - matchName: www.chick-fil-a.com
+        - matchName: www.panerabread.com
+        - matchName: www.starbucks.com
+        - matchName: www.tacobell.com
+        - matchName: www.wingstop.com
+        - matchName: www.pandaexpress.com
+        - matchName: api.github.com
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
+# App spec 3 rule 5: the server's only egress is the miss-counter database.
+# DNS is limited to names in this namespace. The retention CronJob gets the
+# same. The site and the chain check get none of this.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: miss-counter
+spec:
+  endpointSelector:
+    matchExpressions:
+      - key: app.kubernetes.io/name
+        operator: In
+        values:
+          - eat-on-target
+      - key: app.kubernetes.io/controller
+        operator: In
+        values:
+          - eat-on-target
+          - miss-retention
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchPattern: "*.eat-on-target.svc.cluster.local"
+    - toEndpoints:
+        - matchLabels:
+            cnpg.io/cluster: eat-on-target-db
+      toPorts:
+        - ports:
+            - port: "5432"
+              protocol: TCP
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
+# The database pods (instance and initdb job). In: PostgreSQL from the
+# server and the retention job, and the CloudNativePG operator on the
+# instance manager's port. Out: the Kubernetes API only, which the
+# instance manager needs.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: eat-on-target-db
+spec:
+  endpointSelector:
+    matchLabels:
+      cnpg.io/cluster: eat-on-target-db
+  ingress:
+    - fromEndpoints:
+        - matchExpressions:
+            - key: app.kubernetes.io/name
+              operator: In
+              values:
+                - eat-on-target
+            - key: app.kubernetes.io/controller
+              operator: In
+              values:
+                - eat-on-target
+                - miss-retention
+      toPorts:
+        - ports:
+            - port: "5432"
+              protocol: TCP
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: cnpg-system
+            app.kubernetes.io/name: cloudnative-pg
+      toPorts:
+        - ports:
+            - port: "8000"
+              protocol: TCP
+  egress:
+    - toEntities:
+        - kube-apiserver

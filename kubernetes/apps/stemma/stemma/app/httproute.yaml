@@ -1,0 +1,67 @@
+---
+# The owner host: the review queue. Internal gateway only (LAN and tailnet);
+# mikrotik-dns publishes it. Stemma's spec asks for tailnet only; this
+# cluster's tailnet path is the same envoy-internal address, so the LAN can
+# reach it too (docs/apps/stemma.md).
+#
+# One login per route (docs/platform/gateway-auth.md): Stemma has its own
+# Pocket ID client (`stemma`, Stemma build step 9), so the route is labelled
+# native. The MCP port is not routed. The public host is route stemma-public.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: stemma
+  labels:
+    gateway.holthome.net/auth: native
+spec:
+  hostnames:
+    - stemma.${SECRET_DOMAIN}
+  parentRefs:
+    - name: envoy-internal
+      namespace: network
+  rules:
+    - backendRefs:
+        # app-template names each Service after its key once the release has
+        # two (app and web), so the owner host's Service is stemma-app.
+        - name: stemma-app
+          port: 8081
+---
+# The public host (Stemma build step 10; Ryan, 1 Dec 2026): the family tree
+# site at family.<zone>, on envoy-external, so Cloudflare DNS publishes a
+# proxied name and the tunnel carries it. It goes to the public web workload
+# only, which holds no owner role, no originals bucket and no MCP. Signed
+# out, it serves the prebuilt pages; Stemma's own Pocket ID client signs in
+# family members, so the route is native.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: stemma-public
+  labels:
+    gateway.holthome.net/auth: native
+spec:
+  hostnames:
+    - family.${SECRET_DOMAIN}
+  parentRefs:
+    - name: envoy-external
+      namespace: network
+  rules:
+    - backendRefs:
+        - name: stemma-web
+          port: 8080
+---
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata:
+  name: stemma-gateway-auth
+spec:
+  from:
+    - group: gateway.envoyproxy.io
+      kind: SecurityPolicy
+      namespace: network
+  to:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: stemma
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: stemma-public

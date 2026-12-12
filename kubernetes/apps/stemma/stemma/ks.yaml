@@ -1,0 +1,74 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+# LiteLLM key stemma for Pass B: claude-opus-5-5 only (the model stemma
+# src/passb/claude.ts asks for), USD 100 per 30 days, team stemma. Written to
+# Secret litellm as ANTHROPIC_API_KEY (docs/apps/litellm.md, "Virtual keys
+# for cluster apps").
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: stemma-litellm
+spec:
+  dependsOn:
+    - name: litellm-key-provisioner
+      namespace: litellm
+  force: true
+  interval: 1h
+  path: ./kubernetes/apps/litellm/key-provisioner/template
+  postBuild:
+    substitute:
+      KEY_ALIAS: stemma
+      TEAM_ALIAS: stemma
+      MODELS: claude-opus-5-5
+      BUDGET: 100/30d
+      TARGET_NAMESPACE: stemma
+      SECRET_NAME: litellm
+      SECRET_KEY_NAME: ANTHROPIC_API_KEY
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  timeout: 5m
+  wait: true
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: stemma
+spec:
+  dependsOn:
+    - name: stemma-litellm
+    - name: rook-ceph-cluster
+      namespace: rook-ceph
+    - name: external-secrets
+      namespace: external-secrets
+    - name: postgres17
+      namespace: cnpg-system
+  healthChecks:
+    - apiVersion: external-secrets.io/v1
+      kind: ExternalSecret
+      name: stemma-api
+      namespace: stemma
+    - apiVersion: external-secrets.io/v1
+      kind: ExternalSecret
+      name: stemma-worker
+      namespace: stemma
+    - apiVersion: helm.toolkit.fluxcd.io/v2
+      kind: HelmRelease
+      name: stemma
+      namespace: stemma
+  interval: 1h
+  path: ./kubernetes/apps/stemma/stemma/app
+  postBuild:
+    substituteFrom:
+      - name: cluster-secrets
+        kind: Secret
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  targetNamespace: stemma
+  timeout: 10m

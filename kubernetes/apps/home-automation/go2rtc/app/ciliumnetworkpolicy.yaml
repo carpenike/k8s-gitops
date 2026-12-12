@@ -1,0 +1,35 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
+# eth0 only. net1 (macvlan on VLAN 30) is outside Cilium: the RTSP pull
+# from Scrypted, Home Assistant's calls to 10.30.0.35:1984 and the WebRTC
+# media on 8555 are not filtered here. That matches Forge, whose firewall
+# opened 1984, 8554 and 8555 to the LAN. docs/apps/go2rtc.md.
+#
+# In: 1984 from envoy-internal (the admin UI). Probes come from the kubelet.
+# Out: cluster DNS only. go2rtc reaches nothing over eth0; there is no STUN.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: go2rtc
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: go2rtc
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: network
+            gateway.envoyproxy.io/owning-gateway-name: envoy-internal
+      toPorts:
+        - ports:
+            - port: "1984"
+              protocol: TCP
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
