@@ -113,6 +113,18 @@ spec:
               protocol: TCP
             - port: "465"
               protocol: TCP
+    # Fleet's server (namespace fleet): implicit-TLS submission for its
+    # notification account, with that account's app password
+    # (docs/apps/fleet.md, "Email").
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: fleet
+            app.kubernetes.io/name: fleet
+            app.kubernetes.io/controller: fleet
+      toPorts:
+        - ports:
+            - port: "465"
+              protocol: TCP
   egress:
     - toEndpoints:
         - matchLabels:

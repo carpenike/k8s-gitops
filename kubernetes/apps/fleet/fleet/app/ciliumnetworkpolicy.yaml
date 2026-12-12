@@ -18,7 +18,8 @@ spec:
 # In: 8080 from envoy-internal (everything) and envoy-external (agent
 # paths only, httproute.yaml). Probes come from the
 # kubelet.
-# Out: DNS, MySQL and Redis in this namespace, and the public internet on
+# Out: DNS, MySQL and Redis in this namespace, Stalwart on 465, and the
+# public internet on
 # 443 with every private, CGNAT and link-local range excluded. Vulnerability
 # processing downloads its feeds (NVD/CVE data, OVAL, MSRC, the CISA KEV
 # list and Fleet's own processed feeds on GitHub releases) from several
@@ -72,6 +73,19 @@ spec:
       toPorts:
         - ports:
             - port: "6379"
+              protocol: TCP
+    # Stalwart, for Fleet's email (invites and password resets):
+    # implicit-TLS submission to mx.${SECRET_DOMAIN}. That name is a
+    # LoadBalancer address, which Cilium translates to the Stalwart pods,
+    # so the rule names the pods. Stalwart's own policy admits this pod.
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: mail
+            app.kubernetes.io/name: stalwart
+            app.kubernetes.io/controller: stalwart
+      toPorts:
+        - ports:
+            - port: "465"
               protocol: TCP
     - toCIDRSet:
         - cidr: 0.0.0.0/0
