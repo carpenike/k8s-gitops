@@ -55,11 +55,35 @@ Pocket ID cannot front the console. Fleet's SSO is SAML only, and Pocket
 ID is OIDC only. A gateway login in front of Fleet's own would be two
 logins ([gateway-auth.md](../platform/gateway-auth.md)), and would also
 block fleetd. So route `fleet` is labelled `app`: internal only, with
-Fleet's own login. Turn on email 2FA for every Fleet user, which needs
-SMTP in Fleet's settings.
+Fleet's own login, the one Ryan chose (12 Dec 2026). Turn on email 2FA for
+every Fleet user, which needs SMTP ([Email](#email)).
 
 If Cloudflare challenges or blocks the agents, add the `fleet-agent` paths to the
 zone's skip rule for machine clients. That rule is kept in network-config.
+
+## Email
+
+Fleet sends 2FA codes, invites and password resets through Stalwart
+([mail.md](mail.md)), with its own account, the same way as a Hermes bot's
+mailbox: account `fleet@holthome.net` (role User, no groups) with one app
+password, kept in 1Password item `fleet` as `smtp_password`. Fleet stores
+the SMTP settings in its database, not in this repo, so they are entered in
+the console under Settings > Organization settings > SMTP options:
+
+| Setting | Value |
+| --- | --- |
+| Sender address | `fleet@holthome.net`. Stalwart refuses any other `MAIL FROM` for this account |
+| SMTP server | `mx.holthome.net`, port `465` |
+| Use SSL/TLS | On. Fleet dials TLS from the start (`server/mail/mail.go`) |
+| Use STARTTLS | Off |
+| Verify SSL certificates | On |
+| Authentication type | Username and password |
+| SMTP username | `fleet@holthome.net` |
+| SMTP password | The app password |
+| Auth method | Plain |
+
+The Fleet pod reaches Stalwart on 465 only: Fleet's egress policy names the
+Stalwart pods, and Stalwart's policy admits the Fleet pod.
 
 ## Before merging
 
@@ -85,7 +109,7 @@ Fleet's setup page makes the first visitor the admin. Open
 finish setup. Then:
 
 1. Settings > Organization settings > Advanced: turn off usage statistics.
-2. Settings: set up SMTP, then turn on email 2FA for each user.
+2. Settings: set up SMTP ([Email](#email)), then turn on email 2FA for each user.
 3. Hosts > Add hosts: build fleetd packages with
    `--fleet-url=https://fleet.holthome.net` and the enroll secret.
 
