@@ -46,7 +46,7 @@ spec:
       spec:
         containers:
           - name: runner
-            image: ghcr.io/actions/actions-runner:2.338.2
+            image: ghcr.io/actions/actions-runner:2.339.0
             command: ["/bin/bash", "-c", "chmod 0755 /home/runner && exec /home/runner/run.sh"]
             env:
               - name: RUNNER_TOOL_CACHE
