@@ -55,15 +55,17 @@ Pocket ID cannot front the console. Fleet's SSO is SAML only, and Pocket
 ID is OIDC only. A gateway login in front of Fleet's own would be two
 logins ([gateway-auth.md](../platform/gateway-auth.md)), and would also
 block fleetd. So route `fleet` is labelled `app`: internal only, with
-Fleet's own login, the one Ryan chose (12 Dec 2026). Turn on email 2FA for
-every Fleet user, which needs SMTP ([Email](#email)).
+Fleet's own login, the one Ryan chose (12 Dec 2026). Fleet's email 2FA is
+Premium only (`server/service/users.go` returns `ErrMissingLicense`), so on
+the free tier the console's protection is that it is LAN-only, plus a
+strong password.
 
 If Cloudflare challenges or blocks the agents, add the `fleet-agent` paths to the
 zone's skip rule for machine clients. That rule is kept in network-config.
 
 ## Email
 
-Fleet sends 2FA codes, invites and password resets through Stalwart
+Fleet sends invites and password resets through Stalwart
 ([mail.md](mail.md)), with its own account, the same way as a Hermes bot's
 mailbox: account `fleet@holthome.net` (role User, no groups) with one app
 password, kept in 1Password item `fleet` as `smtp_password`. Fleet stores
@@ -109,7 +111,7 @@ Fleet's setup page makes the first visitor the admin. Open
 finish setup. Then:
 
 1. Settings > Organization settings > Advanced: turn off usage statistics.
-2. Settings: set up SMTP ([Email](#email)), then turn on email 2FA for each user.
+2. Settings: set up SMTP ([Email](#email)) for invites and password resets.
 3. Hosts > Add hosts: build fleetd packages with
    `--fleet-url=https://fleet.holthome.net` and the enroll secret.
 

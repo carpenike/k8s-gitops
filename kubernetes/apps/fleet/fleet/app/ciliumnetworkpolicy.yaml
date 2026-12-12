@@ -74,7 +74,7 @@ spec:
         - ports:
             - port: "6379"
               protocol: TCP
-    # Stalwart, for Fleet's email (2FA codes, invites, password resets):
+    # Stalwart, for Fleet's email (invites and password resets):
     # implicit-TLS submission to mx.${SECRET_DOMAIN}. That name is a
     # LoadBalancer address, which Cilium translates to the Stalwart pods,
     # so the rule names the pods. Stalwart's own policy admits this pod.

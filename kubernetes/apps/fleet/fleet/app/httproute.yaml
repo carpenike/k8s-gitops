@@ -8,7 +8,8 @@
 # is SAML, and Pocket ID is OIDC only, so Pocket ID cannot sign in to it.
 # A gateway login in front of Fleet's own would be two logins, which the
 # repo does not allow, and would also block the agents. Fleet's own login
-# with email 2FA on every account is the one login (docs/apps/fleet.md).
+# on a LAN-only route is the one login (docs/apps/fleet.md). Email 2FA is
+# Fleet Premium only.
 #
 # fleet-agent (envoy-external, through the Cloudflare tunnel): only the
 # paths fleetd itself calls, so laptops away from the house still check in
