@@ -146,17 +146,19 @@ spec:
                 memory: 12Gi
           mqtt-forward:
             # Scrypted's camera plugins publish to mqtt://127.0.0.1:1883, which
-            # was Forge's Mosquitto when Scrypted ran on Forge with hostNetwork.
-            # In the pod, loopback is the pod, so forward it to Forge. Egress
-            # leaves via eth0 and is SNAT'd to the sled address; Forge already
-            # accepts 1883 from the cluster.
+            # was Forge's broker when Scrypted ran on Forge with hostNetwork.
+            # In the pod, loopback is the pod, so forward it to EMQX in
+            # home-automation, the broker Home Assistant uses. EMQX already
+            # has the scrypted user and admits this pod in its
+            # CiliumNetworkPolicy. Before, this went to Forge, which relayed
+            # to the emqx-forge LoadBalancer.
             image:
               repository: docker.io/alpine/socat
               # renovate: datasource=docker depName=docker.io/alpine/socat
               tag: 1.8.1.3@sha256:0e7fa20211dba39c1759e602901c4b0121a17ab626cdce7f2c001ad73a5f6771
             args:
               - TCP-LISTEN:1883,bind=127.0.0.1,fork,reuseaddr
-              - TCP:10.20.0.30:1883
+              - TCP:emqx.home-automation.svc.cluster.local:1883
             securityContext:
               allowPrivilegeEscalation: false
               readOnlyRootFilesystem: true
@@ -194,6 +196,12 @@ spec:
     route:
       app:
         kind: HTTPRoute
+        # One login per route (docs/platform/gateway-auth.md). The iOS app
+        # can't follow the gateway's Pocket ID redirect, so Scrypted's own
+        # login is the only one. envoy-internal only. referencegrant.yaml
+        # lets pocket-id-exempt in namespace network select this route.
+        labels:
+          gateway.holthome.net/auth: app
         hostnames:
           - scrypted.${SECRET_DOMAIN}
         parentRefs:
