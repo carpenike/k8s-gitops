@@ -41,10 +41,15 @@ not to files on a volume.
 | Route | Gateway | Paths | Label |
 | --- | --- | --- | --- |
 | `fleet` | `envoy-internal` | everything: console, REST API, agents on the LAN or Tailscale | `app` |
-| `fleet-agent` | `envoy-external` (Cloudflare tunnel) | `/api/osquery/*`, `/api/v1/osquery/*`, `/api/fleet/orbit/*`, `/api/fleet/device/ping`, `/api/{v1,latest}/fleet/device/<token>/{desktop,ping}` | `public` |
+| `fleet-agent` | `envoy-external` (Cloudflare tunnel) | `/api/osquery/*`, `/api/v1/osquery/*`, `/api/fleet/orbit/*`, `/api/fleet/device/ping`, `/api/{v1,latest}/fleet/device/<token>/{desktop,ping}`; Apple MDM: `/mdm/apple/scep`, `/mdm/apple/mdm`, `/api/{v1,latest}/fleet/ota_enrollment`, `/api/{v1,latest}/fleet/enrollment_profiles/ota` | `public` |
 
 Agent paths are public so laptops away from home still check in (Ryan,
-12 Dec 2026). The console stays on the LAN. The public paths are the ones
+12 Dec 2026). The Apple MDM paths are public for the same reason: an
+enrolled iPhone calls `/mdm/apple/mdm` after every APNs push, wherever it
+is. Devices at home can also arrive through the tunnel: the name's AAAA
+records are Cloudflare's proxy addresses, so an IPv6 client goes out and
+back in through `envoy-external`. That is how the first iPhone enrollment
+got a 404 before these paths were added. The console stays on the LAN. The public paths are the ones
 upstream lists for travelling hosts and Fleet Desktop, in "Which API
 endpoints to expose to the public internet?". The **My device** page
 (`/device/*`, `/api/*/fleet/device/*`) is not public, so it opens only on
