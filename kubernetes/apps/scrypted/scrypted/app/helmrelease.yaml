@@ -196,6 +196,12 @@ spec:
     route:
       app:
         kind: HTTPRoute
+        # One login per route (docs/platform/gateway-auth.md). The iOS app
+        # can't follow the gateway's Pocket ID redirect, so Scrypted's own
+        # login is the only one. envoy-internal only. referencegrant.yaml
+        # lets pocket-id-exempt in namespace network select this route.
+        labels:
+          gateway.holthome.net/auth: app
         hostnames:
           - scrypted.${SECRET_DOMAIN}
         parentRefs:

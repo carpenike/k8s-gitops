@@ -6,11 +6,14 @@ serves it until the cutover below. This cluster serves the UI at
 The manifest hostname is `scrypted.${SECRET_DOMAIN}`. `mikrotik-dns`
 publishes that name. The route has no parent on `envoy-external`.
 
-The gateway Pocket ID policy applies, then Scrypted's own login. That is
-two logins, which [gateway-auth.md](../platform/gateway-auth.md) ("One login per
-route") no longer allows. To do: pick the one login, the gateway's
-(Scrypted trusting it) or Scrypted's own with the route labelled `app`.
-Forge's Caddy vhost does not add a second login.
+The route is labelled `gateway.holthome.net/auth: app`, so Scrypted's own
+login is the only one ([gateway-auth.md](../platform/gateway-auth.md), "One
+login per route"). The owner chose this on 2026-12-12 because the Scrypted
+iOS app can't follow the gateway's Pocket ID redirect: its `POST /login`
+got a 302 to Pocket ID and the app showed "Load failed". Scrypted has no
+2FA, which the `app` row in gateway-auth.md asks for; the route is on
+`envoy-internal` only. ReferenceGrant `scrypted-gateway-auth` lets
+`pocket-id-exempt` in namespace `network` select the route.
 
 ## What Forge runs today
 
