@@ -405,7 +405,11 @@ spec:
               # inventory: real lights (not Z-Wave "basic" or status-LED
               # entities), switches that are light relays or TV plugs, the
               # ecobee (climate.study; the two fireplace thermostats are not
-              # listed), and media players. homelab-mcp's built-in denylist
+              # listed), and media players. switch.pavilion_work_light
+              # (carpenike/hass-config#22, "Pavilion Work Light") overrides
+              # the festive, dynamic, and warm looks with bright white and
+              # turns itself off; input_boolean stays on the built-in
+              # denylist. homelab-mcp's built-in denylist
               # (locks, covers, alarms, scripts, automations, freezers,
               # heaters, fireplaces, pumps, chargers, ...) wins over this list.
               # Setpoints 60-76 F, volume <= 0.6, hvac off refused (defaults).
@@ -467,8 +471,8 @@ spec:
                 "switch.bar_under_lights", "switch.basement_bath_switch_light",
                 "switch.garage_front_lights", "switch.garage_side_lights",
                 "switch.main_hall_bathroom_sink_light", "switch.outdoor_lights",
-                "switch.patio_lights", "switch.porch_ceiling_lights",
-                "switch.sunroom_hutch_lights_relay",
+                "switch.patio_lights", "switch.pavilion_work_light",
+                "switch.porch_ceiling_lights", "switch.sunroom_hutch_lights_relay",
                 "switch.upstairs_caydan_switch_lights_ceiling",
                 "switch.upstairs_caydan_switch_lights_wall",
                 "switch.upstairs_jayme_switch_lights_ceiling",
