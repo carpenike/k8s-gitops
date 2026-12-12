@@ -16,7 +16,9 @@
 # (Ryan, 12 Dec 2026). The console, /api/*/fleet/* and /api/setup are not
 # routed there and answer 404 at Envoy. This follows Fleet's guide "Which
 # API endpoints to expose to the public internet?" for travelling hosts and
-# Fleet Desktop, minus the My device page. Every one of these paths
+# Fleet Desktop, minus the My device page, plus the Apple MDM paths for
+# iPhones and iPads. A device on home Wi-Fi can land here too: the name's
+# AAAA records are Cloudflare's, so IPv6 clients go out through the tunnel. Every one of these paths
 # authenticates the host itself: enroll needs the enroll secret, and the
 # rest need the node key, orbit node key, or device token that enrollment
 # issued. Labelled public so the gateway login does not stand in front of
@@ -82,6 +84,22 @@ spec:
         - path:
             type: RegularExpression
             value: ^/api/(v1|latest)/fleet/device/[^/]+/(desktop|ping)$
+        # Apple MDM for iPhones and iPads (Ryan, 12 Dec 2026), from Fleet's
+        # list for iOS/iPadOS: SCEP for the device identity certificate,
+        # the MDM check-in and command endpoint a device calls after every
+        # APNs push, and profile-based (OTA) enrollment. The enrollment
+        # page itself (/enroll) stays internal; enroll from home. SCEP and
+        # OTA need the enroll secret or SCEP challenge; the MDM endpoint
+        # needs the device's SCEP certificate.
+        - path:
+            type: Exact
+            value: /mdm/apple/scep
+        - path:
+            type: Exact
+            value: /mdm/apple/mdm
+        - path:
+            type: RegularExpression
+            value: ^/api/(v1|latest)/fleet/(ota_enrollment|enrollment_profiles/ota)$
       timeouts:
         request: 300s
         backendRequest: 300s
