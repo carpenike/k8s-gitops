@@ -534,6 +534,19 @@ Secret appears; an annotation does not wake it either. Restart the
 operator (`kubectl -n observability rollout restart deploy
 kube-prometheus-stack-operator`) and the target comes up on the next sync.
 
+The Http settings take the client address from `X-Forwarded-For`
+(`clientIpSource` `xForwardedFor`, `forwardedHops` 1), because WebUI,
+JMAP and DAV requests come through envoy-internal. Prometheus scrapes the
+pod directly and sends no such header, so every scrape logged
+`http.x-forwarded-missing` at WARN, one per Prometheus replica a
+minute. The Prometheus operator cannot add a request header to a
+ServiceMonitor or ScrapeConfig, so that one event is lowered instead: an
+EventTracingLevel object (Settings › Telemetry › Event Levels) with event
+`http.x-forwarded-missing` and level `debug`, followed by
+`ReloadSettings`. A request through envoy-internal without the header
+would also be logged only at debug; requests through envoy carry it, and
+the warning had only ever come from the Prometheus pods.
+
 ## Upgrading Stalwart
 
 Renovate opens the image bump. Read the release notes before merging: a
