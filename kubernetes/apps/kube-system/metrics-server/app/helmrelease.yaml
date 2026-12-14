@@ -1,0 +1,34 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/helm.toolkit.fluxcd.io/helmrelease_v2.json
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: metrics-server
+spec:
+  chartRef:
+    kind: OCIRepository
+    name: metrics-server
+  interval: 1h
+  values:
+    # Two replicas on different nodes, so one slow or restarting node does
+    # not empty the metrics API the HPAs read. A 2s kubelet timeout dropped
+    # scrapes on every sled; 5s still fits inside the 10s resolution.
+    replicas: 2
+    podDisruptionBudget:
+      enabled: true
+      minAvailable: 1
+    topologySpreadConstraints:
+      - maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: DoNotSchedule
+        labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: metrics-server
+    args:
+      - --kubelet-insecure-tls
+      - --metric-resolution=10s
+      - --kubelet-request-timeout=5s
+    metrics:
+      enabled: true
+    serviceMonitor:
+      enabled: true

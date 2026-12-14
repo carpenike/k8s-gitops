@@ -1,0 +1,34 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/monitoring.coreos.com/prometheusrule_v1.json
+# TeslaMate has no /metrics (Forge's module declared one; nothing answers
+# there). This is kube-state-metrics: the Deployment is meant to run and no
+# pod is ready. Quiet at replicas 0. Forge's equivalent was
+# teslamate-service-down on podman-teslamate.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: teslamate
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: teslamate
+      rules:
+        - alert: TeslaMateDown
+          expr: |
+            kube_deployment_status_replicas_available{namespace="teslamate",deployment="teslamate"} == 0
+            unless on()
+            (
+              kube_deployment_spec_replicas{namespace="teslamate",deployment="teslamate"} == 0
+            )
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: TeslaMate has no ready pod
+            description: >-
+              The teslamate Deployment is supposed to run and has had no
+              ready pod for 15 minutes. Drives, charges and positions are not
+              logged while it is down; the car does not buffer them. Check
+              the pod log for the database or Tesla API error
+              (docs/apps/teslamate.md).

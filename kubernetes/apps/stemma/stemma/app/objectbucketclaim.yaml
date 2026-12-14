@@ -1,0 +1,32 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/objectbucket.io/objectbucketclaim_v1alpha1.json
+# Stemma's originals: every imported file, keyed by content hash (Stemma's
+# spec, section 8). Rook creates Secret and ConfigMap stemma-originals
+# here with the bucket's credentials. Stemma never overwrites a key, but the
+# bucket itself is not versioned or object-locked yet (docs/apps/stemma.md).
+#
+# StorageClass ceph-bucket has reclaimPolicy Delete: deleting this claim
+# deletes the bucket and every file in it. Flux never prunes it.
+apiVersion: objectbucket.io/v1alpha1
+kind: ObjectBucketClaim
+metadata:
+  name: stemma-originals
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  bucketName: stemma-originals
+  storageClassName: ceph-bucket
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/objectbucket.io/objectbucketclaim_v1alpha1.json
+# The prebuilt public site (Stemma's spec, section 8: "the only bucket the
+# public host can read"). Written by `stemma export-public` (the export
+# CronJob), read by the public web workload. Rook creates Secret and
+# ConfigMap stemma-public-site with this bucket's credentials only.
+# Rebuildable: the next export writes it again.
+apiVersion: objectbucket.io/v1alpha1
+kind: ObjectBucketClaim
+metadata:
+  name: stemma-public-site
+spec:
+  bucketName: stemma-public-site
+  storageClassName: ceph-bucket
