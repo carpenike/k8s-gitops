@@ -24,6 +24,8 @@ spec:
   interval: 1h
   values:
     defaultPodOptions:
+      imagePullSecrets:
+        - name: ghcr-pull
       securityContext:
         runAsNonRoot: true
         runAsUser: 65532
@@ -50,7 +52,7 @@ spec:
             image: &image
               # Published from carpenike/mcp main, pinned by commit and digest.
               repository: ghcr.io/carpenike/cook-share
-              tag: sha-PENDING-mcp-243
+              tag: sha-f9547ba03e154084692e4c521bfaeff3c15d05a6@sha256:6f077d839b9126307e045f8cddf1d3123071e17aa955bf00964602500698aa32
             args:
               - reader
             env:
