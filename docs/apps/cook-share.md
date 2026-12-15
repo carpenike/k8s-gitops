@@ -32,17 +32,36 @@ recovered: revoke it and share again.
 | --- | --- |
 | Reader | Deployment `cook-share`, 2 replicas, `reader` mode, port 8080, Service `cook-share`. Route `recipes.${SECRET_DOMAIN}` on envoy-external, GET only, public (no Pocket ID). |
 | Admin | Deployment `cook-share-admin`, 1 replica, `admin` mode, port 8081, Service `cook-share-admin`. No route; only homelab-mcp may connect. Runs the schema migration at start and purges rows 30 days after they end. |
-| Database | CloudNativePG `cook-share-db`, one instance, 1Gi, no backups. Owner `cook_share_admin`; reader role `cook_share_reader` has SELECT and UPDATE of the two view-counter columns only. |
-| Secrets | 1Password item `cook-share` (vault k8s-secrets): `DB_OWNER_PASSWORD`, `DB_READER_PASSWORD`, `ADMIN_TOKEN`. The reader's Secret holds only its DSN. |
+| Share button | Port 8082 of the admin pod, Service `cook-share-button`, reached only by rule `share` of the cooklang HTTPRoute (ReferenceGrant `cooklang-share-button`), behind that route's Pocket ID login. See "Share button" below. |
+| Database | CloudNativePG `cook-share-db`, one instance, 1Gi, no backups. Owner `cook_share_admin`; reader role `cook_share_reader` has SELECT of the page columns (not the sealed token, not the creator) and UPDATE of the two view-counter columns only. |
+| Secrets | 1Password item `cook-share` (vault k8s-secrets): `DB_OWNER_PASSWORD`, `DB_READER_PASSWORD`, `ADMIN_TOKEN`, `TOKEN_KEY` (32 random bytes, base64; seals share tokens), `BUTTON_USERS` (emails allowed to share from the cookbook). The reader's Secret holds only its DSN. |
 | Rate limit | BackendTrafficPolicy `cook-share`, 300 requests a minute per Envoy proxy. Per-IP limits are at Cloudflare. |
 
 ## Network
 
 Default deny. The reader accepts only the envoy-external proxies and
 reaches only its database and in-namespace DNS, so it has no path to
-Cooklang, homelab-mcp or the internet. The admin accepts only homelab-mcp.
-Nothing in this namespace can reach the cooklang namespace, and cooklang's
-policy does not admit it.
+Cooklang, homelab-mcp or the internet. The admin accepts homelab-mcp on
+8081 and envoy-internal on 8082 (the Share button), and reaches its
+database and Cooklang's port 9080 (recipe API and static files, to build
+button snapshots). Cooklang's policy admits only that admin pod from this
+namespace.
+
+## Share button
+
+Recipe pages on `cook.${SECRET_DOMAIN}` get a Share button for the emails
+in `BUTTON_USERS`. SecurityPolicy `cooklang` (Grocy's pattern) signs the
+cookbook in with Pocket ID and writes the verified email into
+`X-Cook-Share-User`; cook-share checks it against the list. The button
+arrives without rewriting HTML: rule `share` serves CookCLI's
+`/static/js/keyboard-shortcuts.js` from cook-share, which appends a loader
+for `/_share/button.js` for allowed people. Links made from the button are
+stored sealed (AES-256-GCM, key `TOKEN_KEY`, admin pod only) so Copy link
+can show them again; links made before 0.3.0 cannot be copied.
+
+When Renovate bumps CookCLI, check that `/static/js/keyboard-shortcuts.js`
+still exists and the button still shows on a recipe page. To remove the
+button, delete rule `share` from the cooklang HTTPRoute.
 
 ## Losing the database
 

@@ -110,6 +110,11 @@ spec:
               COOK_SHARE_HEALTH_PORT: "8090"
               COOK_SHARE_PUBLIC_URL: https://recipes.${SECRET_DOMAIN}
               COOK_SHARE_READER_ROLE: cook_share_reader
+              # Share button (cook-share button.py). Off unless the Secret
+              # also has COOK_SHARE_TOKEN_KEY and COOK_SHARE_BUTTON_USERS.
+              COOK_SHARE_BUTTON_PORT: "8082"
+              COOK_SHARE_COOK_ORIGIN: https://cook.${SECRET_DOMAIN}
+              COOK_SHARE_COOKLANG_URL: http://cooklang.cooklang.svc.cluster.local
             envFrom:
               - secretRef:
                   name: cook-share-admin
@@ -136,6 +141,13 @@ spec:
         ports:
           http:
             port: 8081
+      # Only for the cooklang HTTPRoute (ReferenceGrant in referencegrant.yaml).
+      button:
+        forceRename: cook-share-button
+        controller: admin
+        ports:
+          http:
+            port: 8082
     persistence:
       tmp:
         type: emptyDir
