@@ -6,10 +6,11 @@
 # to come from 10.30.0.31, not from the sled address on VLAN 20.
 # ADR 0007 and ADR 0008.
 #
-# The image tag is the digest Forge pins as latest in
-# modules/nixos/services/scrypted/default.nix. That digest is
-# v0.147.0-noble-full. The full image ships libedgetpu1-std. Forge passes
-# the USB bus through for a USB Coral. This pod does the same.
+# Detection is OpenVINO on the sled CPUs. The USB Corals on sled-1 and
+# sled-3 are not used: the full image dropped libedgetpu after v0.148
+# (Google's Coral apt repo is gone), and no TFLite plugin is installed.
+# So the pod is not pinned to the Coral sleds and does not mount
+# /dev/bus/usb. docs/apps/scrypted.md.
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata:
@@ -177,11 +178,6 @@ spec:
                 memory: 32Mi
     defaultPodOptions:
       hostNetwork: false
-      # NFD rule coral-tpu. USB vendor 1a6e, or 18d1:9302 after the
-      # runtime reloads the device. sled-1 and sled-3 match. See
-      # docs/apps/scrypted.md.
-      nodeSelector:
-        feature.node.kubernetes.io/coral-tpu: "true"
       annotations:
         k8s.v1.cni.cncf.io/networks: '[{"name":"vlan30","namespace":"kube-system","ips":["10.30.0.31/16"]}]'
       securityContext:
@@ -250,14 +246,6 @@ spec:
         existingClaim: scrypted-nvr
         globalMounts:
           - path: /nvr
-      # USB Coral on sled-1 and sled-3. There is no PCIe Coral, so this
-      # is /dev/bus/usb and not /dev/apex_0.
-      usb:
-        type: hostPath
-        hostPath: /dev/bus/usb
-        hostPathType: Directory
-        globalMounts:
-          - path: /dev/bus/usb
       # Forge passes --shm-size=1024m. emptyDir memory counts against the
       # container memory limit.
       shm:

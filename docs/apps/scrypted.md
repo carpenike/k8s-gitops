@@ -1,6 +1,7 @@
 # Scrypted
 
-Camera NVR, HomeKit bridge, and Coral detection. ADR 0008. Forge still
+Camera NVR, HomeKit bridge, and OpenVINO detection on CPU. ADR 0008.
+Forge still
 serves it until the cutover below. This cluster serves the UI at
 `https://scrypted.holthome.net` on `envoy-internal` (`10.45.10.50`).
 The manifest hostname is `scrypted.${SECRET_DOMAIN}`. `mikrotik-dns`
@@ -90,14 +91,22 @@ the same device is `18d1:9302`. sled-1 (`10.20.10.21`) and sled-3
 (`10.20.10.23`) have that USB device. sled-0 and sled-2 do not. There
 is no PCIe Coral. The Intel rule can match zero nodes.
 
-Scrypted selects `feature.node.kubernetes.io/coral-tpu=true` and mounts
-`/dev/bus/usb`. The Deployment ships at `replicas: 0`. NFD will label
-the Coral sleds as soon as it runs. That must not start Scrypted. An
-empty `scrypted-data` volume is a new HomeKit identity.
+Scrypted does not select a node and does not mount `/dev/bus/usb`.
+Detection runs on the sled CPUs with the OpenVINO plugin (object
+detection, face recognition and CLIP). No sled has a GPU.
 
-The Intel iGPU Forge uses is not mounted. Decode is CPU.
-`feature.node.kubernetes.io/intel-gpu` is only a way to find `/dev/dri`
-later.
+The Corals are not used. On 2026-12-15 both sticks still showed
+`1a6e:089a`, so no runtime had ever opened them, and no TensorFlow Lite
+plugin was installed. Scrypted's full image dropped `libedgetpu1-std`
+when Google's Coral apt repo went away (upstream commit `ac39b694`,
+2026-11-10). The v0.151 pod has no `libedgetpu`). Using a Coral again would need
+a custom image layer with a community `libedgetpu` build plus the
+TensorFlow Lite plugin, which upstream last changed in February 2025.
+OpenVINO used about 2.4 cores on average and 4.9 at p95 over 24 hours,
+on 56-thread sleds, so the owner kept CPU detection. The
+`coral-tpu` NodeFeatureRule stays so the sticks can still be found.
+
+The cutover steps below are history. They used the Coral selector.
 
 ## Cutover
 
