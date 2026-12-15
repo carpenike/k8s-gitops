@@ -197,6 +197,10 @@ spec:
           type: RuntimeDefault
     service:
       app:
+        # With two services app-template names them <release>-<key>; the
+        # HTTPRoute, the --cors-origin above and homelab-mcp all use plain
+        # `cooklang`.
+        forceRename: cooklang
         controller: cooklang
         ports:
           http:
