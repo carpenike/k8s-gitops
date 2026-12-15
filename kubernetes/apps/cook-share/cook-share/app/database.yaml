@@ -1,0 +1,56 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/postgresql.cnpg.io/cluster_v1.json
+# The share store: one table of share rows (token hash, frozen recipe
+# snapshot, re-encoded photo, expiry). A dedicated instance, not postgres17,
+# so the public reader never has a route to the shared database server.
+#
+# One instance, 1Gi, no backups. Recipes live in carpenike/recipes; losing
+# this database only turns every sent link off, and each can be shared again.
+#
+# Roles:
+# - cook_share_admin: owns database cook_share. The admin Deployment runs
+#   the schema migration and the purge with it. Reached only from homelab-mcp.
+# - cook_share_reader: the public reader. SELECT on shares and UPDATE of the
+#   two view-counter columns, granted by the migration; nothing else.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: cook-share-db
+spec:
+  instances: 1
+  # A one-instance cluster's PDB would block every node drain.
+  enablePDB: false
+  # renovate: datasource=docker depName=ghcr.io/cloudnative-pg/postgresql
+  imageName: ghcr.io/cloudnative-pg/postgresql:17.9
+  storage:
+    storageClass: ceph-block
+    size: 1Gi
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 384Mi
+  postgresql:
+    parameters:
+      max_connections: "40"
+      shared_buffers: 32MB
+      # A failed statement must not be logged with its parameters (they can
+      # hold a token hash or recipe text).
+      log_min_error_statement: panic
+      log_error_verbosity: terse
+  bootstrap:
+    initdb:
+      database: cook_share
+      owner: cook_share_admin
+      secret:
+        name: cook-share-db-owner
+  managed:
+    roles:
+      - name: cook_share_reader
+        ensure: present
+        login: true
+        connectionLimit: 20
+        comment: cook-share public reader, SELECT and view counters only
+        passwordSecret:
+          name: cook-share-db-reader

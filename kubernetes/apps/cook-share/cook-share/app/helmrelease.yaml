@@ -1,0 +1,143 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/helm.toolkit.fluxcd.io/helmrelease_v2.json
+# Two Deployments from one image (carpenike/mcp cook-share/):
+#
+# - cook-share (reader): the public pages at recipes.${SECRET_DOMAIN}/s/<token>.
+#   Reads share rows from cook-share-db as cook_share_reader and nothing
+#   else: no egress but its database (ciliumnetworkpolicy.yaml), no admin
+#   token. Every miss, expiry and revocation is the same 404. No access log;
+#   the token never reaches a log.
+# - cook-share-admin: the internal API homelab-mcp's cooklang_*share* tools
+#   use to mint, list, revoke and refresh shares (bearer COOK_SHARE_ADMIN_TOKEN).
+#   Runs the schema migration at start and purges rows 30 days after they
+#   expire or are revoked. Reachable only from homelab-mcp; no route.
+#
+# Health and metrics are on 8090 in both, apart from the app ports.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: cook-share
+spec:
+  chartRef:
+    kind: OCIRepository
+    name: cook-share
+  interval: 1h
+  values:
+    defaultPodOptions:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+    controllers:
+      cook-share:
+        replicas: 2
+        strategy: RollingUpdate
+        annotations:
+          reloader.stakater.com/auto: "true"
+        pod:
+          topologySpreadConstraints:
+            - maxSkew: 1
+              topologyKey: kubernetes.io/hostname
+              whenUnsatisfiable: ScheduleAnyway
+              labelSelector:
+                matchLabels:
+                  app.kubernetes.io/name: cook-share
+                  app.kubernetes.io/controller: cook-share
+        containers:
+          app:
+            image: &image
+              # Published from carpenike/mcp main, pinned by commit and digest.
+              repository: ghcr.io/carpenike/cook-share
+              tag: sha-PENDING-mcp-243
+            args:
+              - reader
+            env:
+              COOK_SHARE_PORT: "8080"
+              COOK_SHARE_HEALTH_PORT: "8090"
+            envFrom:
+              - secretRef:
+                  name: cook-share-reader
+            probes: &probes
+              liveness: &probe
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /healthz
+                    port: 8090
+                  periodSeconds: 15
+                  timeoutSeconds: 3
+                  failureThreshold: 3
+              readiness: *probe
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /healthz
+                    port: 8090
+                  periodSeconds: 2
+                  failureThreshold: 30
+            securityContext: &securityContext
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop:
+                  - ALL
+            resources:
+              requests:
+                cpu: 20m
+                memory: 96Mi
+              limits:
+                cpu: 500m
+                memory: 256Mi
+      admin:
+        replicas: 1
+        strategy: Recreate
+        annotations:
+          reloader.stakater.com/auto: "true"
+        containers:
+          app:
+            image: *image
+            args:
+              - admin
+            env:
+              COOK_SHARE_PORT: "8081"
+              COOK_SHARE_HEALTH_PORT: "8090"
+              COOK_SHARE_PUBLIC_URL: https://recipes.${SECRET_DOMAIN}
+              COOK_SHARE_READER_ROLE: cook_share_reader
+            envFrom:
+              - secretRef:
+                  name: cook-share-admin
+            probes: *probes
+            securityContext: *securityContext
+            # Mint re-encodes a photo (Pillow), so it gets more memory.
+            resources:
+              requests:
+                cpu: 20m
+                memory: 128Mi
+              limits:
+                cpu: "1"
+                memory: 512Mi
+    service:
+      app:
+        forceRename: cook-share
+        controller: cook-share
+        ports:
+          http:
+            port: 8080
+      admin:
+        forceRename: cook-share-admin
+        controller: admin
+        ports:
+          http:
+            port: 8081
+    persistence:
+      tmp:
+        type: emptyDir
+        medium: Memory
+        sizeLimit: 16Mi
+        globalMounts:
+          - path: /tmp
