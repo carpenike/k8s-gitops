@@ -96,6 +96,12 @@ spec:
               # MCP Apps views, served only on the read view and only with
               # HOMELAB_MCP_FINANCES_UI. Digest from the image workflow run
               # 47256729550 push log.
+              # f9547ba, 0.98.0: carpenike/mcp#243, the cooklang_share tools
+              # (public recipe links through cook-share, docs/apps/cook-share.md)
+              # and #242 0.97.0, git-mode recipe writes (commit to
+              # carpenike/recipes through the GitHub API, parser check on the
+              # cooklang-validate Service). Digest from the image workflow run
+              # 49450478986 push log.
               # 7988b02: carpenike/mcp#235, read-only finances_watch (fees,
               # rising bills, unusual purchases), loaded by "finances_watch" in
               # HOMELAB_MCP_TOOL_CATEGORIES. Digest from the image workflow run
@@ -276,7 +282,7 @@ spec:
               # follows a floating tag and this pins the immutable sha- one,
               # so it is bumped by hand on every release.
               repository: ghcr.io/carpenike/homelab-mcp
-              tag: sha-360796fc0cb8b1a77b5e57dec4b1ed4a04727836@sha256:177800b80b943abe4554be6db612883276e5dd50e48ecea0342c0f9d92f9937e
+              tag: sha-f9547ba03e154084692e4c521bfaeff3c15d05a6@sha256:297e6f0b9f501b85467b8294d8a40fb867072066e4e601f1e43bddb970f3abc3
             command:
               - /bin/sh
               - -c
@@ -387,12 +393,28 @@ spec:
                 "amazon", "costco", "samsclub", "safeway", "walmart", "withings", "vault",
                 "openproject",
                 "finances_watch", "finances_review",
-                "messaging", "replog", "email", "icloud", "nyt", "meals"]
+                "messaging", "replog", "email", "icloud", "nyt", "meals",
+                "cooklang_share"]
               # Rendering check for the finance dashboards (Workstream B0, Ryan
               # 2026-12-03): one static hello page on finances_ui_hello, no
               # finance data. Rollback: "false" removes the tool and page.
               HOMELAB_MCP_FINANCES_UI: "true"
-              HOMELAB_MCP_COOKLANG_BASE_URL: https://cook.${SECRET_DOMAIN}
+              # Cooklang in the cluster (docs/apps/cooklang.md), straight to
+              # the Service. The recipe tree there is a read-only git-sync
+              # checkout, so the writers commit to carpenike/recipes through
+              # the GitHub API (HOMELAB_MCP_COOKLANG_GITHUB_TOKEN, a
+              # fine-grained token with contents write on that repo only) and
+              # run the parser check on the scratch validator first. A commit
+              # shows up in reads within about 60 s (git-sync period).
+              HOMELAB_MCP_COOKLANG_BASE_URL: http://cooklang.cooklang.svc.cluster.local
+              HOMELAB_MCP_COOKLANG_VALIDATE_BASE_URL: http://cooklang-validate.cooklang.svc.cluster.local
+              HOMELAB_MCP_COOKLANG_WRITE_MODE: git
+              HOMELAB_MCP_COOKLANG_GIT_REPO: carpenike/recipes
+              HOMELAB_MCP_COOKLANG_GIT_BRANCH: main
+              # cooklang_share (carpenike/mcp#243): cook-share's internal admin
+              # API. Only /mcp/full ("all") lists the write tools; /mcp (read)
+              # gets cooklang_list_shares. The bearer is in homelab-mcp-env.
+              HOMELAB_MCP_COOK_SHARE_ADMIN_URL: http://cook-share-admin.cook-share.svc.cluster.local:8081
               HOMELAB_MCP_FEDERATION_BASE_URL: https://fedcook.${SECRET_DOMAIN}
               # Grocy in the cluster (docs/apps/grocy.md), straight to the
               # Service: no gateway login, the tools send GROCY-API-KEY. The
@@ -1115,12 +1137,12 @@ spec:
           actual:
             image:
               # Built by carpenike/mcp .github/workflows/image.yml from main
-              # (360796f, carpenike/mcp#241; the sidecar is unchanged since
+              # (f9547ba, carpenike/mcp#243; the sidecar is unchanged since
               # 6b98fd0, carpenike/mcp#234, which added POST
               # /transactions/delete-pending). Moves with the app image above.
-              # Digest from the image workflow run 47432239112 push log.
+              # Digest from the image workflow run 49450478986 push log.
               repository: ghcr.io/carpenike/homelab-mcp-actual-sidecar
-              tag: sha-360796fc0cb8b1a77b5e57dec4b1ed4a04727836@sha256:b41f89eeac99fd160043fc5679c653237540f48f0e0babd65f17cd1e3491fad7
+              tag: sha-f9547ba03e154084692e4c521bfaeff3c15d05a6@sha256:bcecbcb5ff248f016c16808935a125af5e76a5d3b45ff3340639556e58a07e05
             env:
               SIDECAR_HOST: 127.0.0.1
               SIDECAR_PORT: "9210"
@@ -2021,6 +2043,17 @@ spec:
                         protocol: TCP
                       - port: "9081"
                         protocol: TCP
+              # cooklang_share tools: cook-share admin API, port 8081 only. The
+              # cook-share-admin policy admits this namespace on that port.
+              - toEndpoints:
+                  - matchLabels:
+                      k8s:io.kubernetes.pod.namespace: cook-share
+                      app.kubernetes.io/name: cook-share
+                      app.kubernetes.io/controller: admin
+                toPorts:
+                  - ports:
+                      - port: "8081"
+                        protocol: TCP
               # Grocy tools. Service grocy.grocy.svc, port 80 only. The grocy
               # policy admits these pods on that port.
               - toEndpoints:
@@ -2173,6 +2206,17 @@ spec:
                       - port: "9080"
                         protocol: TCP
                       - port: "9081"
+                        protocol: TCP
+              # cooklang_share tools: cook-share admin API, port 8081 only. The
+              # cook-share-admin policy admits this namespace on that port.
+              - toEndpoints:
+                  - matchLabels:
+                      k8s:io.kubernetes.pod.namespace: cook-share
+                      app.kubernetes.io/name: cook-share
+                      app.kubernetes.io/controller: admin
+                toPorts:
+                  - ports:
+                      - port: "8081"
                         protocol: TCP
               - toEndpoints:
                   - matchLabels:
