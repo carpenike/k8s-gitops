@@ -38,7 +38,7 @@ spec:
               # or a newer Grafana; this is the newest 12.3 patch. Never go
               # below Forge: Grafana does not migrate a database down.
               repository: docker.io/grafana/grafana
-              tag: 13.3.2@sha256:81556409ba48b2b922e0adb69a2511337d8ba7578f11962eefa6149a2d815101
+              tag: 13.4.0@sha256:0dcf4655bb133fe9f477dadc16c89b28d3da234b4598221ea693c391ac0d68b2
             env:
               GF_SERVER_HTTP_PORT: "3000"
               GF_SERVER_ROOT_URL: https://grafana.${SECRET_DOMAIN}
