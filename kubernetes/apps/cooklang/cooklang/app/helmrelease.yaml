@@ -73,6 +73,30 @@ spec:
                 memory: 32Mi
               limits:
                 memory: 256Mi
+          # homelab-mcp writes its parser drafts to claude/zz-tmp-<hex>, and
+          # CookCLI's PUT does not create a missing folder. /scratch is an
+          # emptyDir, so make the folder on every start.
+          scratch-dirs:
+            image:
+              repository: ghcr.io/cooklang/cookcli
+              # renovate: datasource=docker depName=ghcr.io/cooklang/cookcli
+              tag: 0.38.1@sha256:2dabb9d9fe7bc0d3dfcc4821da62e453a5064e7e16f053fd371fa2628c074ee3
+            command:
+              - mkdir
+              - -p
+              - /scratch/claude
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop:
+                  - ALL
+            resources:
+              requests:
+                cpu: 5m
+                memory: 8Mi
+              limits:
+                memory: 32Mi
         containers:
           app:
             image:
@@ -252,6 +276,8 @@ spec:
         sizeLimit: 64Mi
         advancedMounts:
           cooklang:
+            scratch-dirs:
+              - path: /scratch
             validator:
               - path: /scratch
       tmp:
