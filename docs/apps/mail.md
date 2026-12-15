@@ -783,8 +783,12 @@ Done (2026-11-18): the three Domains exist (DKIM Automatic, DNS management
 Manual, report address `postmaster@holthome.net`), the aliases are set,
 and the edge accepts and routes all three.
 
-`ryanholt.net` cut over on 2026-11-24 (steps 1 to 6). Step 7 is still
-open. `stefanieholt.com` and `devialea.com` have not moved yet.
+`ryanholt.net` cut over on 2026-11-24 (steps 1 to 6) and left the
+tenant on 2026-12-15 (step 7). The final copy found 138 messages that had
+reached Microsoft 365 after the first one: 136 on the cutover day and
+the day after, while the old MX was still cached, and two notices from
+Microsoft itself. `stefanieholt.com` and `devialea.com` have not moved
+yet.
 
 Cutover, per domain:
 
@@ -837,6 +841,20 @@ Cutover, per domain:
    with `p=reject` that fails DMARC unless the server is Stalwart.
 7. **Retire.** After a few quiet days, run the copy once more, remove
    the domain from the tenant, and drop any `MS=` record.
+   - In the Microsoft 365 admin center, Settings › Domains › the
+     domain: the Users, Teams & groups and Apps tabs list what still
+     uses it. Remove domain › Automatically remove moves those to
+     `holt.onmicrosoft.com`, except the signed-in administrator: it
+     refuses while the domain is in that account's username.
+   - So change the administrator's username first, in Active users ›
+     the user › Manage username and email (edit the primary address,
+     pick `holt.onmicrosoft.com`, Save changes). Saving signs that
+     account out. Sign in again with the new username (a passkey still
+     works; it belongs to the account, not the name), then Remove
+     domain › Automatically remove. The domain shows Domain removal in
+     progress for a while and removes the old address as an alias.
+   - Then delete the `MS=` TXT record and the Teams and Intune records
+     named in step 5 from the zone in Cloudflare.
 
 ### Copying a mailbox
 
@@ -893,6 +911,8 @@ recovery administrator (`VANDELAY_PASSWORD`, from field
   it again, or after mail has already arrived here, creates no
   duplicates. A message that already exists keeps its folder and flags.
 - Running the import again reads only messages new since the last run.
+  Sign in within 15 minutes of the code being printed, or the import
+  stops with `device code expired`; start it again for a new code.
   Read state and folder moves made in Outlook after the first import
   are not copied. The final pass after the MX switch is the same two
   commands.
@@ -935,6 +955,32 @@ DELETE FROM mailboxes WHERE id IN (<ids>);  -- children before parents
 message counts; the IDs come from `SELECT id, name, parent_id FROM
 mailboxes`. Ryan's copy left out `RSS Feeds` and `Sync Issues` and kept
 `Clutter`.
+
+A full `.backup` needs free space for a second copy of the archive (23.7
+GB for Ryan's). Without it, after a later import, add only the new
+messages to the trimmed copy: rows of the original whose `id` the copy
+lacks and that are in no dropped folder, with their blobs and Graph IDs.
+The IDs match because the copy started as a backup of the original:
+
+```sql
+-- on ryan-export.sqlite, with <ids> the dropped folders:
+ATTACH 'file:ryan-m365.sqlite?mode=ro' AS src;
+CREATE TEMP TABLE new_emails AS SELECT e.id FROM src.emails e
+  WHERE e.id NOT IN (SELECT id FROM main.emails)
+    AND NOT EXISTS (SELECT 1 FROM json_each(e.mailbox_ids) j
+                    WHERE j.value IN (<ids>));
+INSERT OR IGNORE INTO main.blobs SELECT * FROM src.blobs
+  WHERE id IN (SELECT blob_id FROM src.emails
+               WHERE id IN (SELECT id FROM new_emails));
+INSERT INTO main.emails SELECT * FROM src.emails
+  WHERE id IN (SELECT id FROM new_emails);
+INSERT OR IGNORE INTO main.sync_id_exchange_graph
+  SELECT * FROM src.sync_id_exchange_graph
+  WHERE type_name = 'email' AND local_id IN (SELECT id FROM new_emails);
+```
+
+Messages deleted in Microsoft 365 leave the original but stay in the
+copy, and the export never deletes anything in Stalwart.
 
 #### Messages over 50 MB
 
