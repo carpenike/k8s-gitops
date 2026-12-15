@@ -105,21 +105,47 @@ spec:
               tag: 0.38.1@sha256:2dabb9d9fe7bc0d3dfcc4821da62e453a5064e7e16f053fd371fa2628c074ee3
             # The image's entrypoint refuses a read-only /recipes; run the
             # binary directly against the git-sync link.
+            #
+            # cook resolves /git/recipes to /git/.worktrees/<sha> once, at
+            # start, and git-sync deletes that worktree on the next sync, so
+            # cook would 404 until the liveness probe restarted it (about 75
+            # s after every recipe commit). This wrapper restarts cook within
+            # about 2 s of the link changing, and passes SIGTERM on.
+            #
+            # CookCLI answers only localhost, IPs and the hosts of the
+            # --cors-origin values (DNS-rebinding check). Keep the check on:
+            # never --no-csrf-check.
+            #
+            # $${...} is Flux's escape: postBuild substitution turns it into
+            # ${...} for the shell. ${SECRET_DOMAIN} is substituted by Flux.
             command:
-              - /usr/local/bin/cook
-            args:
-              - server
-              - /git/recipes
-              - --host
-              - --port
-              - "9080"
-              # CookCLI answers only localhost, IPs and the hosts of these
-              # origins (DNS-rebinding check). Keep the check on: never
-              # --no-csrf-check.
-              - --cors-origin
-              - https://cook.${SECRET_DOMAIN}
-              - --cors-origin
-              - http://cooklang.cooklang.svc.cluster.local
+              - /bin/sh
+              - -c
+              - |
+                start() {
+                  /usr/local/bin/cook server /git/recipes --host --port 9080 \
+                    --cors-origin https://cook.${SECRET_DOMAIN} \
+                    --cors-origin http://cooklang.cooklang.svc.cluster.local &
+                  pid=$${!}
+                  cur=$(readlink /git/recipes)
+                }
+                trap 'kill "$${pid}" 2>/dev/null; wait "$${pid}"; exit 0' TERM INT
+                start
+                while :; do
+                  sleep 2 &
+                  wait $${!}
+                  if ! kill -0 "$${pid}" 2>/dev/null; then
+                    wait "$${pid}"
+                    exit $${?}
+                  fi
+                  new=$(readlink /git/recipes)
+                  if [ "$${new}" != "$${cur}" ]; then
+                    echo "recipes link moved to $${new}; restarting cook"
+                    kill "$${pid}"
+                    wait "$${pid}"
+                    start
+                  fi
+                done
             env:
               TZ: America/New_York
               # The server keeps a sync-session file under $HOME; the root
