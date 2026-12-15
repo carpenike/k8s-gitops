@@ -1,0 +1,208 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/helm.toolkit.fluxcd.io/helmrelease_v2.json
+# Cooklang (CookCLI `cook server`), moved from Forge
+# (hosts/forge/services/cooklang.nix). docs/apps/cooklang.md.
+#
+# Recipes from git, the same model as Home Assistant's config: git-sync
+# clones carpenike/recipes main (read-only deploy key) into /git and pulls
+# every 60 s. The server reads /git/recipes, a symlink git-sync swaps
+# atomically on each new commit. Nothing in this pod can push, and the
+# checkout is read-only to the server, so the web editor and the
+# PUT/DELETE API fail here. Recipes change by commits to carpenike/recipes
+# (by hand, or by the homelab-mcp cooklang_* writers).
+#
+# Image 0.38.1 is the version Forge runs (nix-config pkgs/_sources), so the
+# homelab-mcp wire notes still hold; Renovate moves it afterwards.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: cooklang
+spec:
+  chartRef:
+    kind: OCIRepository
+    name: cooklang
+  interval: 1h
+  timeout: 10m
+  values:
+    controllers:
+      cooklang:
+        replicas: 1
+        strategy: Recreate
+        annotations:
+          reloader.stakater.com/auto: "true"
+        initContainers:
+          git-clone:
+            image: &gitsync
+              repository: registry.k8s.io/git-sync/git-sync
+              # renovate: datasource=docker depName=registry.k8s.io/git-sync/git-sync
+              tag: v4.8.1
+            env:
+              GITSYNC_REPO: git@github.com:carpenike/recipes.git
+              GITSYNC_REF: main
+              GITSYNC_ROOT: /git
+              # git-sync 4.8 no longer sets safe.directory=*; /git is owned
+              # by root (emptyDir) while git-sync runs as 65533.
+              GITSYNC_GIT_CONFIG: "safe.directory:/git"
+              GITSYNC_LINK: recipes
+              GITSYNC_DEPTH: "1"
+              GITSYNC_SSH_KEY_FILE: /etc/git-secret/ssh
+              GITSYNC_SSH_KNOWN_HOSTS: "true"
+              GITSYNC_SSH_KNOWN_HOSTS_FILE: /etc/gitops/known_hosts
+              GITSYNC_ONE_TIME: "true"
+            # OpenSSH refuses a uid with no passwd entry; the image knows only
+            # 65533. Group 1000 (fsGroup) reads the deploy key (0440) and lets
+            # the server read /git.
+            securityContext: &gitsyncsec
+              runAsUser: 65533
+              runAsGroup: 1000
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop:
+                  - ALL
+            resources: &gitsyncres
+              requests:
+                cpu: 5m
+                memory: 32Mi
+              limits:
+                memory: 256Mi
+        containers:
+          app:
+            image:
+              repository: ghcr.io/cooklang/cookcli
+              # renovate: datasource=docker depName=ghcr.io/cooklang/cookcli
+              tag: 0.38.1@sha256:2dabb9d9fe7bc0d3dfcc4821da62e453a5064e7e16f053fd371fa2628c074ee3
+            # The image's entrypoint refuses a read-only /recipes; run the
+            # binary directly against the git-sync link.
+            command:
+              - /usr/local/bin/cook
+            args:
+              - server
+              - /git/recipes
+              - --host
+              - --port
+              - "9080"
+              # CookCLI answers only localhost, IPs and the hosts of these
+              # origins (DNS-rebinding check). Keep the check on: never
+              # --no-csrf-check.
+              - --cors-origin
+              - https://cook.${SECRET_DOMAIN}
+              - --cors-origin
+              - http://cooklang.cooklang.svc.cluster.local
+            env:
+              TZ: America/New_York
+              # The server keeps a sync-session file under $HOME; the root
+              # filesystem is read-only.
+              HOME: /tmp/home
+            probes:
+              liveness: &probes
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /api/recipes
+                    port: &port 9080
+                  periodSeconds: 30
+                  timeoutSeconds: 5
+                  failureThreshold: 3
+              readiness: *probes
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop:
+                  - ALL
+            resources:
+              requests:
+                cpu: 10m
+                memory: 64Mi
+              limits:
+                memory: 512Mi
+          git-sync:
+            image: *gitsync
+            env:
+              GITSYNC_REPO: git@github.com:carpenike/recipes.git
+              GITSYNC_REF: main
+              GITSYNC_ROOT: /git
+              GITSYNC_GIT_CONFIG: "safe.directory:/git"
+              GITSYNC_LINK: recipes
+              GITSYNC_DEPTH: "1"
+              GITSYNC_SSH_KEY_FILE: /etc/git-secret/ssh
+              GITSYNC_SSH_KNOWN_HOSTS: "true"
+              GITSYNC_SSH_KNOWN_HOSTS_FILE: /etc/gitops/known_hosts
+              GITSYNC_PERIOD: 60s
+            securityContext: *gitsyncsec
+            resources: *gitsyncres
+    defaultPodOptions:
+      automountServiceAccountToken: false
+      # A name with a dot is looked up as written first, so Cilium files the
+      # answer for github.com under that name and the toFQDNs rule matches
+      # (the ndots note in eat-on-target's chain-check and hermes-bot).
+      dnsConfig:
+        options:
+          - name: ndots
+            value: "1"
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+    service:
+      app:
+        controller: cooklang
+        ports:
+          http:
+            port: 80
+            targetPort: *port
+    persistence:
+      git:
+        type: emptyDir
+        advancedMounts:
+          cooklang:
+            git-clone:
+              - path: /git
+            git-sync:
+              - path: /git
+            app:
+              - path: /git
+                readOnly: true
+      gitops:
+        type: configMap
+        name: cooklang-gitops
+        advancedMounts:
+          cooklang:
+            git-clone:
+              - path: /etc/gitops
+                readOnly: true
+            git-sync:
+              - path: /etc/gitops
+                readOnly: true
+      deploy-key:
+        type: secret
+        name: cooklang-deploy-key
+        defaultMode: 0440
+        advancedMounts:
+          cooklang:
+            git-clone:
+              - path: /etc/git-secret
+                readOnly: true
+            git-sync:
+              - path: /etc/git-secret
+                readOnly: true
+      tmp:
+        type: emptyDir
+        advancedMounts:
+          cooklang:
+            app:
+              - path: /tmp
+                subPath: app
+            git-clone:
+              - path: /tmp
+                subPath: git-clone
+            git-sync:
+              - path: /tmp
+                subPath: git-sync
