@@ -8,5 +8,6 @@ resources:
   - ./ocirepository.yaml
   - ./helmrelease.yaml
   - ./httproute.yaml
+  - ./referencegrant.yaml
   - ./backendtrafficpolicy.yaml
   - ./ciliumnetworkpolicy.yaml

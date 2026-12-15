@@ -35,6 +35,13 @@ spec:
             gateway.envoyproxy.io/owning-gateway-name: envoy-internal
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: homelab-mcp
+        # cook-share's admin pod builds Share-button snapshots from the
+        # recipe API and serves CookCLI's keyboard-shortcuts.js with the
+        # button loader (cook-share button.py).
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: cook-share
+            app.kubernetes.io/name: cook-share
+            app.kubernetes.io/controller: admin
       toPorts:
         - ports:
             - port: "9080"

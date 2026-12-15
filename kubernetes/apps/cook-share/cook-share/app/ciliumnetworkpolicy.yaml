@@ -75,6 +75,16 @@ spec:
         - ports:
             - port: "8081"
               protocol: TCP
+    # The Share button listener, reached only through the cooklang
+    # HTTPRoute on envoy-internal (behind its Pocket ID login).
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: network
+            gateway.envoyproxy.io/owning-gateway-name: envoy-internal
+      toPorts:
+        - ports:
+            - port: "8082"
+              protocol: TCP
   egress:
     - toEndpoints:
         - matchLabels:
@@ -87,12 +97,22 @@ spec:
           rules:
             dns:
               - matchPattern: "*.cook-share.svc.cluster.local"
+              - matchPattern: "cooklang.cooklang.svc.cluster.local"
     - toEndpoints:
         - matchLabels:
             cnpg.io/cluster: cook-share-db
       toPorts:
         - ports:
             - port: "5432"
+              protocol: TCP
+    # The cookbook's read API and static files, for button snapshots.
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: cooklang
+            app.kubernetes.io/name: cooklang
+      toPorts:
+        - ports:
+            - port: "9080"
               protocol: TCP
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
