@@ -52,7 +52,7 @@ spec:
             image: &image
               # Published from carpenike/mcp main, pinned by commit and digest.
               repository: ghcr.io/carpenike/cook-share
-              tag: sha-a4e37253c664d0f6e70064715a1e61ce1f5708e1@sha256:5b4e73d994922c6a5e6d99ef0ec60a18019d346d9db629f6bfa92ecdb2cd5f55
+              tag: sha-c7393f7c9331c779b2b9ab2c41defa5302f9c86c@sha256:2b2cd37cc0ad4d12d19808bd21fdd9260204bfe306500d9a608497951c1be67f
             args:
               - reader
             env:
