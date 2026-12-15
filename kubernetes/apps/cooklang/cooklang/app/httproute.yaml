@@ -1,0 +1,68 @@
+---
+# Internal only, as on Forge (Caddy vhost, no Cloudflare tunnel). There is no
+# envoy-external route for this host, ever: recipes are shared publicly only
+# through cook-share, which holds copies and never reaches this server.
+#
+# cook.${SECRET_DOMAIN} is still Forge's router record when this merges, so
+# the route takes no traffic until the cutover points the name here
+# (docs/apps/cooklang.md).
+#
+# Rule `app` keeps the gateway's Pocket ID login (no
+# gateway.holthome.net/auth label). On Forge the site had no login at all.
+# CookCLI's own login stays off: one login per route.
+#
+# Rule `recipe-index` is GET /api/recipes only, open on the LAN without a
+# login (SecurityPolicy cooklang-recipe-index). Whiskey on Forge fetches it
+# server-side at boot and hourly to resolve its "Full recipe" links and
+# cannot sign in. It is the recipe tree (paths and frontmatter), which the
+# whole LAN could read on Forge anyway.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: cooklang
+spec:
+  hostnames:
+    - cook.${SECRET_DOMAIN}
+  parentRefs:
+    - name: envoy-internal
+      namespace: network
+  rules:
+    - name: recipe-index
+      matches:
+        - method: GET
+          path:
+            type: Exact
+            value: /api/recipes
+      backendRefs:
+        - name: cooklang
+          port: 80
+    - name: app
+      backendRefs:
+        - name: cooklang
+          port: 80
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/gateway.envoyproxy.io/securitypolicy_v1alpha1.json
+# Replaces the gateway login on rule recipe-index only (mergeType unset), the
+# shape in docs/platform/gateway-auth.md "Path, method, and source bypass".
+# No source CIDR: envoy-internal sees node addresses for LAN clients
+# (externalTrafficPolicy Cluster), so a Forge-only rule would not hold.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: cooklang-recipe-index
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: cooklang
+      sectionName: recipe-index
+  authorization:
+    defaultAction: Deny
+    rules:
+      - name: get-recipe-index
+        action: Allow
+        operation:
+          methods: ["GET"]
+          path:
+            type: Exact
+            value: /api/recipes
