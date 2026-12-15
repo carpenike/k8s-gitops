@@ -46,6 +46,8 @@ spec:
 # shape in docs/platform/gateway-auth.md "Path, method, and source bypass".
 # No source CIDR: envoy-internal sees node addresses for LAN clients
 # (externalTrafficPolicy Cluster), so a Forge-only rule would not hold.
+# Envoy Gateway requires a principal or cel on every authorization rule;
+# clientCIDRs 0.0.0.0/0 and ::/0 is "any client", which is the intent here.
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: SecurityPolicy
 metadata:
@@ -66,3 +68,7 @@ spec:
           path:
             type: Exact
             value: /api/recipes
+        principal:
+          clientCIDRs:
+            - 0.0.0.0/0
+            - ::/0
