@@ -37,8 +37,14 @@ Consequences:
 - The web editor and `PUT`/`DELETE /api/recipes` fail. The web UI is for
   reading. Edit recipes by committing to `carpenike/recipes`.
 - The homelab-mcp writers must commit to the repo instead of calling
-  `PUT` before `HOMELAB_MCP_COOKLANG_BASE_URL` moves here. That is a
-  carpenike/mcp change and its own k8s-gitops pin bump.
+  `PUT` before `HOMELAB_MCP_COOKLANG_BASE_URL` moves here. carpenike/mcp
+  #242 adds that (`HOMELAB_MCP_COOKLANG_WRITE_MODE=git`, a fine-grained
+  GitHub token with contents write on `carpenike/recipes` only); turning it
+  on is its own k8s-gitops pin bump.
+- Container `validator` is a second `cook server` over an empty, writable
+  scratch tree on 9081 (Service `cooklang-validate`). The git-mode writers
+  PUT a draft there to run the real parser before committing, then delete
+  it (`HOMELAB_MCP_COOKLANG_VALIDATE_BASE_URL`). It never sees the recipes.
 - Resilio is retired (Ryan, 2026-12-14). The iPhone reads the web app or
   edits through git.
 - No volume, so no VolSync: GitHub and every clone are the copies.
@@ -50,6 +56,7 @@ Consequences:
 | `https://cook.${SECRET_DOMAIN}/` on `envoy-internal` | Gateway Pocket ID login. On Forge it had none |
 | `GET /api/recipes` (exact) on the same host | None. Whiskey fetches it server-side and cannot sign in. It is the recipe tree, which the LAN could read on Forge anyway. HTTPRoute rule `recipe-index`, SecurityPolicy `cooklang-recipe-index` |
 | `http://cooklang.cooklang.svc.cluster.local` | Cluster only. CiliumNetworkPolicy `cooklang` admits the envoy-internal proxies and namespace `homelab-mcp` on 9080, nothing else |
+| `http://cooklang-validate.cooklang.svc.cluster.local` | Namespace `homelab-mcp` only, on 9081. No route: it accepts writes |
 
 There is no `envoy-external` route and there must never be one. Public
 sharing goes through cook-share, which holds copies and has no path to this

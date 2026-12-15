@@ -2009,7 +2009,8 @@ spec:
                         protocol: TCP
               # Cooklang read tools, once HOMELAB_MCP_COOKLANG_BASE_URL moves
               # to Service cooklang.cooklang.svc (docs/apps/cooklang.md). The
-              # cooklang policy admits this namespace on 9080 only.
+              # cooklang policy admits this namespace on 9080 (read server) and
+              # 9081 (the scratch validator the git-mode writers use).
               - toEndpoints:
                   - matchLabels:
                       k8s:io.kubernetes.pod.namespace: cooklang
@@ -2017,6 +2018,8 @@ spec:
                 toPorts:
                   - ports:
                       - port: "9080"
+                        protocol: TCP
+                      - port: "9081"
                         protocol: TCP
               # Grocy tools. Service grocy.grocy.svc, port 80 only. The grocy
               # policy admits these pods on that port.
@@ -2168,6 +2171,8 @@ spec:
                 toPorts:
                   - ports:
                       - port: "9080"
+                        protocol: TCP
+                      - port: "9081"
                         protocol: TCP
               - toEndpoints:
                   - matchLabels:

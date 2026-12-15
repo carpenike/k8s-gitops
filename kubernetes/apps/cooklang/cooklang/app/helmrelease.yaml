@@ -11,6 +11,13 @@
 # PUT/DELETE API fail here. Recipes change by commits to carpenike/recipes
 # (by hand, or by the homelab-mcp cooklang_* writers).
 #
+# The validator container is a second `cook server` over a writable,
+# empty scratch tree, on its own port and Service (cooklang-validate). The
+# homelab-mcp writers PUT a draft there to run the real CookLang parser
+# before they commit (HOMELAB_MCP_COOKLANG_VALIDATE_BASE_URL, carpenike/mcp
+# #242), then delete it. It never sees the recipe checkout, and only
+# homelab-mcp may reach it (ciliumnetworkpolicy.yaml).
+#
 # Image 0.38.1 is the version Forge runs (nix-config pkgs/_sources), so the
 # homelab-mcp wire notes still hold; Renovate moves it afterwards.
 apiVersion: helm.toolkit.fluxcd.io/v2
@@ -106,7 +113,7 @@ spec:
                   timeoutSeconds: 5
                   failureThreshold: 3
               readiness: *probes
-            securityContext:
+            securityContext: &appsec
               allowPrivilegeEscalation: false
               readOnlyRootFilesystem: true
               capabilities:
@@ -118,6 +125,43 @@ spec:
                 memory: 64Mi
               limits:
                 memory: 512Mi
+          validator:
+            image:
+              repository: ghcr.io/cooklang/cookcli
+              # renovate: datasource=docker depName=ghcr.io/cooklang/cookcli
+              tag: 0.38.1@sha256:2dabb9d9fe7bc0d3dfcc4821da62e453a5064e7e16f053fd371fa2628c074ee3
+            command:
+              - /usr/local/bin/cook
+            args:
+              - server
+              - /scratch
+              - --host
+              - --port
+              - "9081"
+              - --cors-origin
+              - http://cooklang-validate.cooklang.svc.cluster.local
+            env:
+              TZ: America/New_York
+              HOME: /tmp/home
+            probes:
+              liveness: &validateprobes
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /api/recipes
+                    port: 9081
+                  periodSeconds: 30
+                  timeoutSeconds: 5
+                  failureThreshold: 3
+              readiness: *validateprobes
+            securityContext: *appsec
+            resources:
+              requests:
+                cpu: 5m
+                memory: 32Mi
+              limits:
+                memory: 256Mi
           git-sync:
             image: *gitsync
             env:
@@ -158,6 +202,12 @@ spec:
           http:
             port: 80
             targetPort: *port
+      validate:
+        controller: cooklang
+        ports:
+          http:
+            port: 80
+            targetPort: 9081
     persistence:
       git:
         type: emptyDir
@@ -193,6 +243,13 @@ spec:
             git-sync:
               - path: /etc/git-secret
                 readOnly: true
+      scratch:
+        type: emptyDir
+        sizeLimit: 64Mi
+        advancedMounts:
+          cooklang:
+            validator:
+              - path: /scratch
       tmp:
         type: emptyDir
         advancedMounts:
@@ -200,6 +257,9 @@ spec:
             app:
               - path: /tmp
                 subPath: app
+            validator:
+              - path: /tmp
+                subPath: validator
             git-clone:
               - path: /tmp
                 subPath: git-clone

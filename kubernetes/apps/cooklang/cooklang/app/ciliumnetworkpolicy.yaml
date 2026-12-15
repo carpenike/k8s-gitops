@@ -16,7 +16,8 @@ spec:
 # In: 9080 from the envoy-internal proxies and from homelab-mcp (the
 # cooklang_* read tools use the Service directly). Nothing else: in
 # particular not cook-share, whose public reader must never reach this
-# server (docs/apps/cooklang.md).
+# server (docs/apps/cooklang.md). 9081 (the scratch validator) from
+# homelab-mcp only: it accepts writes, so the gateway never reaches it.
 # Out: DNS, and GitHub SSH for git-sync. The server itself needs no egress,
 # but a pod-level policy cannot tell its containers apart.
 apiVersion: cilium.io/v2
@@ -37,6 +38,13 @@ spec:
       toPorts:
         - ports:
             - port: "9080"
+              protocol: TCP
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: homelab-mcp
+      toPorts:
+        - ports:
+            - port: "9081"
               protocol: TCP
   egress:
     - toEndpoints:
