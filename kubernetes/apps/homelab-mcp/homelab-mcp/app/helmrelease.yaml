@@ -102,6 +102,10 @@ spec:
               # carpenike/recipes through the GitHub API, parser check on the
               # cooklang-validate Service). Digest from the image workflow run
               # 49450478986 push log.
+              # a4e3725, 0.99.0: carpenike/mcp#244, cookbook-style share
+              # snapshots (per-step amounts) and cooklang_get_recipe step
+              # ingredient indexes; update_recipe no longer doubles a
+              # frontmatter block. Digest from image workflow run 49607562255.
               # 7988b02: carpenike/mcp#235, read-only finances_watch (fees,
               # rising bills, unusual purchases), loaded by "finances_watch" in
               # HOMELAB_MCP_TOOL_CATEGORIES. Digest from the image workflow run
@@ -282,7 +286,7 @@ spec:
               # follows a floating tag and this pins the immutable sha- one,
               # so it is bumped by hand on every release.
               repository: ghcr.io/carpenike/homelab-mcp
-              tag: sha-f9547ba03e154084692e4c521bfaeff3c15d05a6@sha256:297e6f0b9f501b85467b8294d8a40fb867072066e4e601f1e43bddb970f3abc3
+              tag: sha-a4e37253c664d0f6e70064715a1e61ce1f5708e1@sha256:cb5b837ce1e5354bb2010e8df8eb9e14ec83e8b6235882d962e739ff2bc1659a
             command:
               - /bin/sh
               - -c
@@ -1137,12 +1141,12 @@ spec:
           actual:
             image:
               # Built by carpenike/mcp .github/workflows/image.yml from main
-              # (f9547ba, carpenike/mcp#243; the sidecar is unchanged since
+              # (a4e3725, carpenike/mcp#244; the sidecar is unchanged since
               # 6b98fd0, carpenike/mcp#234, which added POST
               # /transactions/delete-pending). Moves with the app image above.
-              # Digest from the image workflow run 49450478986 push log.
+              # Digest from the image workflow run 49607562255 push log.
               repository: ghcr.io/carpenike/homelab-mcp-actual-sidecar
-              tag: sha-f9547ba03e154084692e4c521bfaeff3c15d05a6@sha256:bcecbcb5ff248f016c16808935a125af5e76a5d3b45ff3340639556e58a07e05
+              tag: sha-a4e37253c664d0f6e70064715a1e61ce1f5708e1@sha256:a77419dcf88813a0909815bbf42bb6c78fa06f72024782fa97398b7867768940
             env:
               SIDECAR_HOST: 127.0.0.1
               SIDECAR_PORT: "9210"
