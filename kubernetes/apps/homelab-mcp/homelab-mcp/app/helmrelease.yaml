@@ -109,6 +109,11 @@ spec:
               # c7393f7, 0.99.1: carpenike/mcp#246, create_recipe asks for
               # section lines in multi-part recipes. Digest from image
               # workflow run 49625439786.
+              # bf50c55, 0.100.0: carpenike/mcp#248, the MFP read tools
+              # return every nutrient MFP sends (fiber_g, nutrients,
+              # nutrient_coverage); read-only, no new requests or scopes.
+              # Also carries df6e4a6 (carpenike/mcp#247, cooklang.py share
+              # button support). Digest from image workflow run 49687955351.
               # 7988b02: carpenike/mcp#235, read-only finances_watch (fees,
               # rising bills, unusual purchases), loaded by "finances_watch" in
               # HOMELAB_MCP_TOOL_CATEGORIES. Digest from the image workflow run
@@ -289,7 +294,7 @@ spec:
               # follows a floating tag and this pins the immutable sha- one,
               # so it is bumped by hand on every release.
               repository: ghcr.io/carpenike/homelab-mcp
-              tag: sha-c7393f7c9331c779b2b9ab2c41defa5302f9c86c@sha256:bdf0d5091851c1aabca3240bcb75301c6a53b1cf77c4bb09316c066fef63351c
+              tag: sha-bf50c5500113dca7f41e0ef7bb915778287e4be4@sha256:3afc616b792796addf56a29fafae36731a954a9e0c59b137807d2566c07d4170
             command:
               - /bin/sh
               - -c
@@ -1144,12 +1149,12 @@ spec:
           actual:
             image:
               # Built by carpenike/mcp .github/workflows/image.yml from main
-              # (c7393f7, carpenike/mcp#246; the sidecar is unchanged since
+              # (bf50c55, carpenike/mcp#248; the sidecar is unchanged since
               # 6b98fd0, carpenike/mcp#234, which added POST
               # /transactions/delete-pending). Moves with the app image above.
-              # Digest from the image workflow run 49625439786 push log.
+              # Digest from the image workflow run 49687955351 push log.
               repository: ghcr.io/carpenike/homelab-mcp-actual-sidecar
-              tag: sha-c7393f7c9331c779b2b9ab2c41defa5302f9c86c@sha256:888b82271968ab25a8ca1e45659ec78135a61fcf8c53bcd51ac6fee3fb466dd0
+              tag: sha-bf50c5500113dca7f41e0ef7bb915778287e4be4@sha256:9c7455fa628ac9e177a9d815d899b03088a85c6574002d5262dd41fea4e73f38
             env:
               SIDECAR_HOST: 127.0.0.1
               SIDECAR_PORT: "9210"
