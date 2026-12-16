@@ -1,0 +1,174 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/helm.toolkit.fluxcd.io/helmrelease_v2.json
+# Recursive resolver for Stalwart's mail lookups: MX, SPF, DKIM, DMARC,
+# PTR, TLSA and the DNS blocklists (docs/apps/mail.md, "Resolver").
+#
+# Spamhaus, URIBL, DNSWL and SenderScore answer a query that reaches them
+# through a large shared resolver with a "blocked" code instead of a
+# listing. CoreDNS forwards to the router, and the router to public
+# resolvers, so every blocklist check came back
+# *_BLOCKED_OPENRESOLVER. unbound resolves from the root itself, so the
+# lists see the site's own address. The SERVERS VLAN has no port-53
+# redirect to AdGuard (network-config docs/mikrotik-site-slc.md), so these
+# queries leave as sent.
+#
+# Only Stalwart's DnsResolver object points here. Its HTTP client (OIDC,
+# S3, ACME) and the database connection use the pod's resolv.conf.
+#
+# Names that must keep their in-cluster or split-horizon answer go to
+# CoreDNS: cluster.local (the edge relay route names
+# mx-edge-relay.mail.svc.cluster.local), the cluster zone (the router
+# answers some names there with LAN addresses) and 10.in-addr.arpa.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: unbound
+spec:
+  chartRef:
+    kind: OCIRepository
+    name: unbound
+  interval: 1h
+  values:
+    controllers:
+      unbound:
+        replicas: 2
+        strategy: RollingUpdate
+        annotations:
+          reloader.stakater.com/auto: "true"
+        pod:
+          topologySpreadConstraints:
+            - maxSkew: 1
+              topologyKey: kubernetes.io/hostname
+              whenUnsatisfiable: ScheduleAnyway
+              labelSelector:
+                matchLabels:
+                  app.kubernetes.io/name: unbound
+                  app.kubernetes.io/controller: unbound
+        containers:
+          app:
+            image:
+              repository: docker.io/klutchell/unbound
+              # renovate: datasource=docker depName=docker.io/klutchell/unbound
+              tag: 1.26.2@sha256:8443262fa41fd22c18c6d98c25b350076fec05eb57bd1583f0f3bb7098419e47
+            args:
+              - -d
+              - -c
+              - /etc/unbound/unbound.conf
+            probes:
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  tcpSocket:
+                    port: 1053
+                  periodSeconds: 30
+                  timeoutSeconds: 5
+                  failureThreshold: 3
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  tcpSocket:
+                    port: 1053
+                  periodSeconds: 10
+                  timeoutSeconds: 5
+                  failureThreshold: 3
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop:
+                  - ALL
+            resources:
+              requests:
+                cpu: 10m
+                memory: 64Mi
+              limits:
+                memory: 256Mi
+    defaultPodOptions:
+      securityContext:
+        # The image's unbound user, which owns root.hints and root.key.
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 102
+        seccompProfile:
+          type: RuntimeDefault
+    service:
+      app:
+        controller: unbound
+        # Pinned: Stalwart's DnsResolver takes an IP address, not a name.
+        # From the low band of the service CIDR, which the allocator keeps
+        # for addresses set by hand (CoreDNS is 10.43.0.10).
+        clusterIP: 10.43.0.53
+        ports:
+          dns:
+            port: 53
+            targetPort: 1053
+            protocol: UDP
+          dns-tcp:
+            port: 53
+            targetPort: 1053
+            protocol: TCP
+    configMaps:
+      config:
+        data:
+          # The image's own unbound.conf drops privileges to a user and
+          # rewrites root.key (auto-trust-anchor-file). Neither works as a
+          # non-root user on a read-only root, so this replaces it. The
+          # trust anchor is the root.key built into the image, which
+          # Renovate keeps current.
+          unbound.conf: |-
+            server:
+              do-daemonize: no
+              username: ""
+              chroot: ""
+              directory: "/var/unbound"
+              pidfile: ""
+              logfile: ""
+              use-syslog: no
+              verbosity: 1
+              log-servfail: yes
+              interface: 0.0.0.0
+              port: 1053
+              do-ip4: yes
+              do-ip6: no
+              do-udp: yes
+              do-tcp: yes
+              access-control: 0.0.0.0/0 refuse
+              access-control: 127.0.0.0/8 allow
+              # Pod CIDR. The network policy admits only Stalwart.
+              access-control: 10.42.0.0/16 allow
+              root-hints: "/var/unbound/root.hints"
+              trust-anchor-file: "/var/unbound/root.key"
+              harden-glue: yes
+              harden-dnssec-stripped: yes
+              qname-minimisation: yes
+              edns-buffer-size: 1232
+              prefetch: yes
+              num-threads: 1
+              msg-cache-size: 16m
+              rrset-cache-size: 32m
+              # Blocklist answers have short TTLs on purpose. Never serve
+              # a listing past its TTL.
+              serve-expired: no
+              domain-insecure: "cluster.local"
+              domain-insecure: "${SECRET_DOMAIN}"
+              domain-insecure: "10.in-addr.arpa"
+              local-zone: "10.in-addr.arpa." nodefault
+            forward-zone:
+              name: "cluster.local"
+              forward-addr: 10.43.0.10
+            forward-zone:
+              name: "${SECRET_DOMAIN}"
+              forward-addr: 10.43.0.10
+            forward-zone:
+              name: "10.in-addr.arpa"
+              forward-addr: 10.43.0.10
+    persistence:
+      config:
+        type: configMap
+        identifier: config
+        globalMounts:
+          - path: /etc/unbound/unbound.conf
+            subPath: unbound.conf
+            readOnly: true

@@ -1,0 +1,8 @@
+---
+# stemma: the family history site (carpenike/stemma). Owner-tier records,
+# living people's names among them. Only the owner host is reachable, on
+# envoy-internal. See docs/apps/stemma.md.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: stemma

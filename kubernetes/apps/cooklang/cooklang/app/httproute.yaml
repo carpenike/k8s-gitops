@@ -1,0 +1,171 @@
+---
+# Internal only, as on Forge (Caddy vhost, no Cloudflare tunnel). There is no
+# envoy-external route for this host, ever: recipes are shared publicly only
+# through cook-share, which holds copies and never reaches this server.
+#
+# cook.${SECRET_DOMAIN} is still Forge's router record when this merges, so
+# the route takes no traffic until the cutover points the name here
+# (docs/apps/cooklang.md).
+#
+# Rule `app` (and `share`) sign in with Pocket ID through SecurityPolicy
+# `cooklang` below, which replaces the gateway's login on this route so
+# Envoy can tell cook-share who is signed in. Any Pocket ID account gets in,
+# as with the gateway login. On Forge the site had no login at all.
+# CookCLI's own login stays off: one login per route.
+#
+# Rule `share` sends the Share button's paths to cook-share's button
+# listener (namespace cook-share, ReferenceGrant there): /_share/ for the
+# button and its API, and CookCLI's /static/js/keyboard-shortcuts.js, which
+# every CookCLI page loads and which cook-share returns with the button
+# loader appended for the people allowed to share. Rollback: delete rule
+# `share`; the cookbook is untouched by it.
+#
+# The ID token and the user header exist only for cook-share: every rule
+# removes the token, and only `share` keeps X-Cook-Share-User.
+#
+# Rule `recipe-index` is GET /api/recipes only, open on the LAN without a
+# login (SecurityPolicy cooklang-recipe-index). Whiskey on Forge fetches it
+# server-side at boot and hourly to resolve its "Full recipe" links and
+# cannot sign in. It is the recipe tree (paths and frontmatter), which the
+# whole LAN could read on Forge anyway.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: cooklang
+spec:
+  hostnames:
+    - cook.${SECRET_DOMAIN}
+  parentRefs:
+    - name: envoy-internal
+      namespace: network
+  rules:
+    - name: recipe-index
+      matches:
+        - method: GET
+          path:
+            type: Exact
+            value: /api/recipes
+      filters: &strip-identity
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            remove:
+              - X-Cook-Id-Token
+              - X-Cook-Share-User
+      backendRefs:
+        - name: cooklang
+          port: 80
+    - name: share
+      matches:
+        - path:
+            type: PathPrefix
+            value: /_share/
+        - method: GET
+          path:
+            type: Exact
+            value: /static/js/keyboard-shortcuts.js
+      filters:
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            remove:
+              - X-Cook-Id-Token
+      backendRefs:
+        - name: cook-share-button
+          namespace: cook-share
+          port: 8082
+    - name: app
+      filters: *strip-identity
+      backendRefs:
+        - name: cooklang
+          port: 80
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/gateway.envoyproxy.io/securitypolicy_v1alpha1.json
+# Replaces the gateway login on rule recipe-index only (mergeType unset), the
+# shape in docs/platform/gateway-auth.md "Path, method, and source bypass".
+# No source CIDR: envoy-internal sees node addresses for LAN clients
+# (externalTrafficPolicy Cluster), so a Forge-only rule would not hold.
+# Envoy Gateway requires a principal or cel on every authorization rule;
+# clientCIDRs 0.0.0.0/0 and ::/0 is "any client", which is the intent here.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: cooklang-recipe-index
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: cooklang
+      sectionName: recipe-index
+  authorization:
+    defaultAction: Deny
+    rules:
+      - name: get-recipe-index
+        action: Allow
+        operation:
+          methods: ["GET"]
+          path:
+            type: Exact
+            value: /api/recipes
+        principal:
+          clientCIDRs:
+            - 0.0.0.0/0
+            - ::/0
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/gateway.envoyproxy.io/securitypolicy_v1alpha1.json
+# The Grocy pattern (kubernetes/apps/grocy/grocy/app/httproute.yaml):
+#
+#   1. oidc: the same Pocket ID login and client as the gateway policy
+#      (secret cooklang-oidc, copied from item pocket-id-gateway), with the
+#      ID token forwarded in X-Cook-Id-Token. Own cookie names, so they never
+#      collide with the gateway's EG_HOST_* cookies. Callback
+#      https://cook.<domain>/oauth2/callback is covered by the client's
+#      wildcard (docs/platform/gateway-auth.md).
+#   2. jwt: verifies that ID token against Pocket ID's JWKS and writes its
+#      email claim into X-Cook-Share-User. jwt_authn removes any copy a
+#      browser sent first, and a request without a valid token is refused.
+#
+# No authorization block: like the gateway login, any Pocket ID account may
+# read the cookbook. Who may SHARE is decided by cook-share
+# (COOK_SHARE_BUTTON_USERS), which reads X-Cook-Share-User.
+#
+# Targets the whole route; SecurityPolicy cooklang-recipe-index (rule
+# recipe-index) is more specific and keeps that rule login-free.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: cooklang
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: cooklang
+  oidc:
+    provider:
+      issuer: https://id.${SECRET_DOMAIN}
+    clientIDRef:
+      name: cooklang-oidc
+    clientSecret:
+      name: cooklang-oidc
+    scopes:
+      - openid
+      - profile
+      - email
+      - groups
+    cookieNames:
+      accessToken: EG_COOK_ACCESS_TOKEN
+      idToken: EG_COOK_ID_TOKEN
+    cookieConfig:
+      sameSite: Lax
+    forwardIDToken:
+      header: X-Cook-Id-Token
+  jwt:
+    providers:
+      - name: pocket-id
+        issuer: https://id.${SECRET_DOMAIN}
+        remoteJWKS:
+          uri: https://id.${SECRET_DOMAIN}/.well-known/jwks.json
+        extractFrom:
+          headers:
+            - name: X-Cook-Id-Token
+        claimToHeaders:
+          - header: X-Cook-Share-User
+            claim: email

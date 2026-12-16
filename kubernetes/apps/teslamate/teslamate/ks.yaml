@@ -1,0 +1,41 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: teslamate
+spec:
+  dependsOn:
+    - name: external-secrets
+      namespace: external-secrets
+    - name: envoy-gateway
+      namespace: network
+    - name: prometheus-operator-crds
+      namespace: observability
+    - name: postgres17
+      namespace: cnpg-system
+  # The HelmRelease ships at replicas 0 (docs/apps/teslamate.md, Cutover), so
+  # it is healthy with no pod. ExternalSecret teslamate stays unready until
+  # 1Password item teslamate exists, which holds only this Kustomization.
+  healthChecks:
+    - apiVersion: external-secrets.io/v1
+      kind: ExternalSecret
+      name: teslamate
+      namespace: teslamate
+    - apiVersion: external-secrets.io/v1
+      kind: ExternalSecret
+      name: teslamate-oidc
+      namespace: teslamate
+  interval: 1h
+  path: ./kubernetes/apps/teslamate/teslamate/app
+  postBuild:
+    substituteFrom:
+      - name: cluster-secrets
+        kind: Secret
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  targetNamespace: teslamate
+  timeout: 10m

@@ -1,0 +1,158 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/helm.toolkit.fluxcd.io/helmrelease_v2.json
+# go2rtc, moved from Forge (hosts/forge/services/go2rtc.nix in
+# carpenike/nix-config). It pulls Scrypted's RTSP rebroadcasts and serves
+# them as WebRTC/MSE to the webrtc-camera cards in Home Assistant.
+# ADR 0021, docs/apps/go2rtc.md.
+#
+# 1.9.14 is the version Forge's nixpkgs builds. No volume: the config is
+# Secret go2rtc (externalsecret.yaml), read-only, so the web UI's config
+# editor cannot save (on Forge it could not either: the file was in the Nix
+# store).
+#
+# Network: eth0 (Cilium) for the gateway route to the UI; net1 (Multus
+# vlan30, 10.30.0.35) for everything else. Scrypted (10.30.0.31), Home
+# Assistant (10.30.0.32) and the phones are all on VLAN 30, so the RTSP
+# pull, Home Assistant's API calls and the WebRTC media are on-link there.
+# WebRTC advertises 10.30.0.35:8555 only. A browser elsewhere (VLAN 20, the
+# tailnet) either routes to that address through 10.30.0.1 or falls back to
+# MSE, which Home Assistant proxies over its own websocket.
+#
+# Ships at replicas 0: 10.30.0.35 must be free and the 1Password item must
+# hold the cluster Scrypted's URLs before it starts. The cutover sets 1.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: go2rtc
+spec:
+  chartRef:
+    kind: OCIRepository
+    name: go2rtc
+  interval: 1h
+  timeout: 10m
+  values:
+    controllers:
+      go2rtc:
+        replicas: 1
+        strategy: Recreate
+        annotations:
+          reloader.stakater.com/auto: "true"
+        initContainers:
+          vlan30-route:
+            # As for Home Assistant: sbr moves the connected route into its
+            # own table, so put 10.30.0.0/16 back on net1 in main. Without
+            # it, the RTSP pull from Scrypted and replies to Home Assistant
+            # and phones would leave via eth0 and be masqueraded to the sled
+            # address on VLAN 20, and WebRTC would answer from the wrong
+            # address.
+            image:
+              repository: docker.io/library/busybox
+              # renovate: datasource=docker depName=docker.io/library/busybox
+              tag: "1.38"
+            command:
+              - /bin/sh
+              - -c
+              - |
+                set -eu
+                ip -o addr show dev net1 | grep -q '10.30.0.35/'
+                ip route replace 10.30.0.0/16 dev net1 src 10.30.0.35
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              runAsNonRoot: false
+              runAsUser: 0
+              capabilities:
+                drop:
+                  - ALL
+                add:
+                  - NET_ADMIN
+            resources:
+              requests:
+                cpu: 10m
+                memory: 32Mi
+              limits:
+                memory: 128Mi
+        containers:
+          app:
+            image:
+              repository: ghcr.io/alexxit/go2rtc
+              # renovate: datasource=docker depName=ghcr.io/alexxit/go2rtc
+              tag: 1.10.0@sha256:1908d097d1747e52abc5d17b337869d8bc7c3929938b7d26606550b23287752f
+            # args, not command: the image's entrypoint is tini.
+            args:
+              - go2rtc
+              - -config
+              - /etc/go2rtc/go2rtc.yaml
+            env:
+              TZ: America/New_York
+            probes:
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /api
+                    port: &api 1984
+                  periodSeconds: 30
+                  timeoutSeconds: 5
+                  failureThreshold: 3
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /api
+                    port: *api
+                  periodSeconds: 10
+                  timeoutSeconds: 5
+                  failureThreshold: 3
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop:
+                  - ALL
+            resources:
+              requests:
+                cpu: 50m
+                memory: 64Mi
+              limits:
+                cpu: "2"
+                memory: 512Mi
+    defaultPodOptions:
+      annotations:
+        k8s.v1.cni.cncf.io/networks: '[{"name":"vlan30","namespace":"kube-system","ips":["10.30.0.35/16"]}]'
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+    service:
+      app:
+        controller: go2rtc
+        ports:
+          http:
+            port: *api
+    persistence:
+      config:
+        type: secret
+        name: go2rtc
+        advancedMounts:
+          go2rtc:
+            app:
+              - path: /etc/go2rtc
+                readOnly: true
+      # The image's working directory; go2rtc writes nothing durable there.
+      workdir:
+        type: emptyDir
+        advancedMounts:
+          go2rtc:
+            app:
+              - path: /config
+      tmp:
+        type: emptyDir
+        advancedMounts:
+          go2rtc:
+            app:
+              - path: /tmp
