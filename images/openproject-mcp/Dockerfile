@@ -12,7 +12,7 @@
 #
 # Tags live in the ARGs; hadolint cannot see through the substitution, hence
 # the inline ignores.
-ARG PYTHON_IMAGE=docker.io/library/python:3.15.2-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e
+ARG PYTHON_IMAGE=docker.io/library/python:3.15.3-slim@sha256:0a41d7ddcf80fe0a01c788863258a6694f6dfe0d642560c6600931e5770dc600
 ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.13.14@sha256:c27ad011934a5ce853963fef628d402706dac38f6621bf9ccdae416e8fb225e8
 
 # hadolint ignore=DL3006
