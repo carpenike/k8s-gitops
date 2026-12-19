@@ -43,7 +43,7 @@ spec:
           migrate:
             image: &fleetImage
               repository: docker.io/fleetdm/fleet
-              tag: v4.96.0@sha256:43462c4d02d7fb147c876eef17d2a0fabb5eb9801e14a13fa0bbf2d4d28042d2
+              tag: v4.96.1@sha256:3769565f66511efee551c7f4122175fe04e5943546d658bb00e684d297de9314
             command:
               - /bin/sh
               - -c
