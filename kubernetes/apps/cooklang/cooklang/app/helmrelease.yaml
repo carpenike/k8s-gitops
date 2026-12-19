@@ -80,7 +80,7 @@ spec:
             image:
               repository: ghcr.io/cooklang/cookcli
               # renovate: datasource=docker depName=ghcr.io/cooklang/cookcli
-              tag: 0.38.1@sha256:2dabb9d9fe7bc0d3dfcc4821da62e453a5064e7e16f053fd371fa2628c074ee3
+              tag: 0.43.1@sha256:87b4f1fff15a4bcbcf4f96a44a183cfc9eea3a9f16f4d257e80e44e71da3dd89
             command:
               - mkdir
               - -p
@@ -102,7 +102,7 @@ spec:
             image:
               repository: ghcr.io/cooklang/cookcli
               # renovate: datasource=docker depName=ghcr.io/cooklang/cookcli
-              tag: 0.38.1@sha256:2dabb9d9fe7bc0d3dfcc4821da62e453a5064e7e16f053fd371fa2628c074ee3
+              tag: 0.43.1@sha256:87b4f1fff15a4bcbcf4f96a44a183cfc9eea3a9f16f4d257e80e44e71da3dd89
             # The image's entrypoint refuses a read-only /recipes; run the
             # binary directly against the git-sync link.
             #
@@ -179,7 +179,7 @@ spec:
             image:
               repository: ghcr.io/cooklang/cookcli
               # renovate: datasource=docker depName=ghcr.io/cooklang/cookcli
-              tag: 0.38.1@sha256:2dabb9d9fe7bc0d3dfcc4821da62e453a5064e7e16f053fd371fa2628c074ee3
+              tag: 0.43.1@sha256:87b4f1fff15a4bcbcf4f96a44a183cfc9eea3a9f16f4d257e80e44e71da3dd89
             command:
               - /usr/local/bin/cook
             args:
