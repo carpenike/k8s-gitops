@@ -12,6 +12,8 @@
    - core.webserver bind_port: 8095, never the TLS port.
    - core.streams publish_ip: the stream URL players fetch. Left on auto, the
      server would publish the pod address on eth0, which no speaker reaches.
+   - core.discovery zeroconf_interfaces: all. The default joins mDNS on the
+     default-route interface (eth0) only, so speakers on net1 are never found.
 
 Rewrites settings.json atomically, and only when a value differs. Prints key
 names, never values, so provider credentials stay out of the log.
@@ -33,6 +35,9 @@ WANT = {
     },
     "streams": {
         "publish_ip": os.environ["MA_PUBLISH_IP"],
+    },
+    "discovery": {
+        "zeroconf_interfaces": "all",
     },
 }
 

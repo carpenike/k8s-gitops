@@ -43,7 +43,7 @@ its bgutil plugin into `/app/venv` at start.
 | Container | Job |
 | --- | --- |
 | `vlan30-route` (init) | Puts `10.30.0.0/16` back on `net1` with source `10.30.0.33` after `sbr` |
-| `managed-settings` (init) | `managed-settings.py`: refuses an empty volume; pins `base_url` `http://10.30.0.33:8095`, `bind_port` `8095`, stream `publish_ip` `10.30.0.33` |
+| `managed-settings` (init) | `managed-settings.py`: refuses an empty volume; pins `base_url` `http://10.30.0.33:8095`, `bind_port` `8095`, stream `publish_ip` `10.30.0.33`, and discovery `zeroconf_interfaces` `all` (the default listens for mDNS on `eth0` only and misses the speakers on `net1`) |
 | `app` | Music Assistant, `/data` on PVC `music-assistant-data` (10Gi `ceph-block`) |
 | `bgutil-pot` | PO-token server on `127.0.0.1:4416`, the URL already in the copied YouTube Music config |
 
@@ -68,6 +68,8 @@ fresh install creates `/data/.allow-empty` first.
 - `music.${SECRET_DOMAIN}` is an HTTPRoute on `envoy-internal`, label
   `app` (Music Assistant's own login only;
   [gateway-auth.md](../platform/gateway-auth.md)).
+- Home Assistant's sidebar panel opens `ha.${SECRET_DOMAIN}/music/`; the
+  `home-assistant` HTTPRoute redirects that to `music.${SECRET_DOMAIN}`.
 
 ## 1Password
 
