@@ -117,6 +117,11 @@ spec:
               # 20e68b3, 0.100.1: carpenike/mcp#249, vitamin D mapped as
               # vitamin_d_pct_dv; tool text explains MFP's 0 and diary net
               # carbs. Digest from image workflow run 49695744104.
+              # 473e3a7, 0.101.0: carpenike/mcp#250, ha_get_automation reads
+              # git-managed automations, ha_upsert_automation refuses to save
+              # over them, and read-only ha_get_automation_traces and
+              # ha_get_system_log join the /mcp and /mcp/full views. Digest
+              # from image workflow run 51072340306.
               # 7988b02: carpenike/mcp#235, read-only finances_watch (fees,
               # rising bills, unusual purchases), loaded by "finances_watch" in
               # HOMELAB_MCP_TOOL_CATEGORIES. Digest from the image workflow run
@@ -297,7 +302,7 @@ spec:
               # follows a floating tag and this pins the immutable sha- one,
               # so it is bumped by hand on every release.
               repository: ghcr.io/carpenike/homelab-mcp
-              tag: sha-20e68b38bbd43c385603f1458c2a7c2d5c07c08c@sha256:f7b4c14c931d366b539b819cb1b21ad718a24bbf5198408051813ad2d20150af
+              tag: sha-473e3a77db862ebed8015e441c1db80104161bb5@sha256:7cf390ef9a68e6124787c7ad48305dadafb558fbd1f1a81a8431868412b3f75f
             command:
               - /bin/sh
               - -c
@@ -1152,12 +1157,12 @@ spec:
           actual:
             image:
               # Built by carpenike/mcp .github/workflows/image.yml from main
-              # (20e68b3, carpenike/mcp#249; the sidecar is unchanged since
+              # (473e3a7, carpenike/mcp#250; the sidecar is unchanged since
               # 6b98fd0, carpenike/mcp#234, which added POST
               # /transactions/delete-pending). Moves with the app image above.
-              # Digest from the image workflow run 49695744104 push log.
+              # Digest from the image workflow run 51072340306 push log.
               repository: ghcr.io/carpenike/homelab-mcp-actual-sidecar
-              tag: sha-20e68b38bbd43c385603f1458c2a7c2d5c07c08c@sha256:b817b4bc4f368958af191994d925dcd7e8d1a01b03b8d880af1a95759c2438c9
+              tag: sha-473e3a77db862ebed8015e441c1db80104161bb5@sha256:075e5c6e9d1b171e6b5881a924cc0620f159564ec880df8319cf91f92ac16db3
             env:
               SIDECAR_HOST: 127.0.0.1
               SIDECAR_PORT: "9210"
