@@ -36,15 +36,15 @@ spec:
           app:
             image: &image
               # Built by carpenike/lading .github/workflows/image.yml from main
-              # (8ac58e1, carpenike/lading #13, 0.8.0: amazon-orders 6 and a
-              # refreshed lock; no migration).
+              # (1030dca, carpenike/lading #14, 0.9.0: per-store /metrics and
+              # exit code 3; includes #13, amazon-orders 6; no migration).
               # Every container here uses this image.
               #
               # Renovate does NOT bump this: its self-built-images group
               # follows a floating tag, and this pins the immutable sha- one,
               # so it is bumped by hand on every lading release.
               repository: ghcr.io/carpenike/lading
-              tag: sha-8ac58e12006c46742f4afd9c87b9901cee92ee10@sha256:144bd5f7467f47d2453507659de7efaba2f1e416bf5d361421d3e4120f44bac7
+              tag: sha-1030dcaba73b8400dd8da33f29d9ae53e22ace87@sha256:f4824ff1d692f30fe089ccf7b4b23c99a6f365eaad4a64f1cb1de250c24cded3
             # The image's default command is the health server.
             env:
               # Forge's services.lading.settings (LADING_<NAME>). The module

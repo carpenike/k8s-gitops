@@ -13,7 +13,7 @@ credential can place orders and change shipping addresses.
 
 Namespace `lading`, chart `app-template` 5.3.0, image
 `ghcr.io/carpenike/lading`, pinned by tag and digest to lading main
-`8ac58e1` (#13, 0.8.0).
+`1030dca` (#14, 0.9.0).
 
 | Controller | Kind | Schedule (`America/New_York`) | Secret | State volume |
 | --- | --- | --- | --- | --- |
