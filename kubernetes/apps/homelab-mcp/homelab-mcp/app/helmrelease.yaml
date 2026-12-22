@@ -122,6 +122,9 @@ spec:
               # over them, and read-only ha_get_automation_traces and
               # ha_get_system_log join the /mcp and /mcp/full views. Digest
               # from image workflow run 51072340306.
+              # cd51ef1, 0.101.1: carpenike/mcp#251, coordinates inside log,
+              # trace and automation text are masked. Digest from image
+              # workflow run 51086210839.
               # 7988b02: carpenike/mcp#235, read-only finances_watch (fees,
               # rising bills, unusual purchases), loaded by "finances_watch" in
               # HOMELAB_MCP_TOOL_CATEGORIES. Digest from the image workflow run
@@ -302,7 +305,7 @@ spec:
               # follows a floating tag and this pins the immutable sha- one,
               # so it is bumped by hand on every release.
               repository: ghcr.io/carpenike/homelab-mcp
-              tag: sha-473e3a77db862ebed8015e441c1db80104161bb5@sha256:7cf390ef9a68e6124787c7ad48305dadafb558fbd1f1a81a8431868412b3f75f
+              tag: sha-cd51ef1b8e0d833f86098ee4a2d40794ebc8e1a4@sha256:df6f7ec8bc3dcac03952968defaeb24211121174130e79ce53957feb06b97f3a
             command:
               - /bin/sh
               - -c
@@ -1157,12 +1160,12 @@ spec:
           actual:
             image:
               # Built by carpenike/mcp .github/workflows/image.yml from main
-              # (473e3a7, carpenike/mcp#250; the sidecar is unchanged since
+              # (cd51ef1, carpenike/mcp#251; the sidecar is unchanged since
               # 6b98fd0, carpenike/mcp#234, which added POST
               # /transactions/delete-pending). Moves with the app image above.
-              # Digest from the image workflow run 51072340306 push log.
+              # Digest from the image workflow run 51086210839 push log.
               repository: ghcr.io/carpenike/homelab-mcp-actual-sidecar
-              tag: sha-473e3a77db862ebed8015e441c1db80104161bb5@sha256:075e5c6e9d1b171e6b5881a924cc0620f159564ec880df8319cf91f92ac16db3
+              tag: sha-cd51ef1b8e0d833f86098ee4a2d40794ebc8e1a4@sha256:67dc78f64aaf4ef74dd79bd4429cb309100a5fd1c6f15a23b4ee31e4730aca1f
             env:
               SIDECAR_HOST: 127.0.0.1
               SIDECAR_PORT: "9210"
