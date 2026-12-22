@@ -17,6 +17,23 @@ spec:
     - name: envoy-internal
       namespace: network
   rules:
+    # The sidebar's Music Assistant panel (panel_custom in hass-config, via
+    # /config/www/music_assistant_redirect.js) opens /music/ on this host.
+    # Send it to Music Assistant's own route. Browsers cache that script for
+    # a month, so the redirect lives here.
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /music
+      filters:
+        - type: RequestRedirect
+          requestRedirect:
+            scheme: https
+            hostname: music.${SECRET_DOMAIN}
+            path:
+              type: ReplaceFullPath
+              replaceFullPath: /
+            statusCode: 302
     # The websocket API and long-polling stay open.
     - timeouts:
         request: 0s
