@@ -804,11 +804,15 @@ spec:
               # store item number and books no stock) and grocy_update_product
               # (attach an item number, shelf life, minimum, staple interval).
               # Master data only; still no stock counts, consume, transfer or undo.
-              # Finances (Ryan, 2026-11-12, for Steward): transaction search.
+              # Finances (Ryan, 2026-12-22): no tool that returns individual
+              # transactions, so finances_transactions (added 2026-11-12 for
+              # Steward), finances_clarify_candidates and finances_breaches are
+              # out: least privilege for an unattended view. Totals stay, and
+              # finances_sentinel still reports a breach.
               # finances_categorize was removed (Ryan, 2026-11-29, finance
               # review S3): a bot could categorize with nobody reviewing it.
-              # Steward files suggested categories with finances_context_add,
-              # and they are applied in the monthly review. Steward owns the
+              # Steward files context with finances_context_add, and it is
+              # applied in the monthly review. Steward owns the
               # finances domain, so it reads the governance docs and appends
               # decisions and ticklers (finances_docs_get,
               # finances_decision_append, finances_tickler_append; review S4).
@@ -938,11 +942,11 @@ spec:
                  "read_scope": "hermes", "users": ["ryan@ryanholt.net"]},
                 {"path": "/mcp/agent/grokbot", "name": "Grokbot",
                  "tools": ["finances_sync_status", "finances_monthly_summary",
-                 "finances_recurring", "finances_debt_status", "finances_breaches",
+                 "finances_recurring", "finances_debt_status",
                  "finances_buffer", "finances_room", "finances_context_add",
-                 "finances_context_list", "finances_clarify_candidates",
+                 "finances_context_list",
                  "finances_ticklers", "finances_sentinel",
-                 "finances_transactions", "finances_docs_get",
+                 "finances_docs_get",
                  "finances_decision_append", "finances_tickler_append",
                  "homelab_list_status",
                  "school_list_children", "school_list_courses", "school_get_upcoming_work",
