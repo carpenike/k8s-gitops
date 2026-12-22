@@ -1,13 +1,15 @@
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/monitoring.coreos.com/prometheusrule_v1.json
-# nix-config has no lading Prometheus rule to port: Forge alerted through
-# Gatus on /healthz (503 once a sync is older than stale_after_hours = 36)
-# and a systemd service-down rule. lading has no /metrics, so these use
-# kube-state-metrics: one series per CronJob (cronjob="lading-sync-<account>"
-# or whatever name the chart gives it), so each account alerts on its own.
-# They see the Job's exit status only: a run that exits 1 (partial) counts
-# as a success, as it did on Forge, and per-source freshness inside a run
-# (Amazon vs Costco vs Sam's Club) is only on /healthz.
+# Two layers, so that one store cannot hide another:
+#   - LadingStoreNotSyncing, one alert per account and store, from lading's
+#     own /metrics. Its `name` label is what Forge's Alertmanager groups on
+#     (alertname, name), so each store is a separate notification. Amazon's
+#     two sources share one login and so share one alert.
+#   - LadingSyncFailed and LadingSyncStale, per CronJob, from
+#     kube-state-metrics: the run itself crashed, was killed or never ran. A
+#     store that failed and was recorded (lading-sync exit 3) does not fail
+#     the Job (helmrelease.yaml).
+# LadingStoreStatusUnknown covers the first layer going blind.
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
@@ -33,6 +35,54 @@ spec:
               The lading Deployment in namespace lading has had no available
               pod for 10 minutes. Nothing reports per-source sync freshness
               while it is down.
+        - alert: LadingStoreNotSyncing
+          # The newest finished run failed, or there has been no success for
+          # 36h (stale_after_hours), or there has never been one. One
+          # expression, so a dead store is one alert whichever applies.
+          expr: |
+            label_join(
+              max by (account, store) (
+                lading_source_last_run_failed{namespace="lading"} == 1
+                or
+                (time() - lading_source_last_success_timestamp_seconds{namespace="lading"} > bool 36 * 3600) == 1
+                or
+                (
+                  lading_source_expected{namespace="lading"}
+                    unless on(account, source) lading_source_last_success_timestamp_seconds{namespace="lading"}
+                )
+              ),
+              "name", "-", "store", "account"
+            )
+          for: 15m
+          labels:
+            severity: high
+            service: lading
+            category: availability
+          annotations:
+            summary: "{{ $labels.store }} receipts for {{ $labels.account }} are not syncing"
+            description: >-
+              Only this store and account are affected; every other one has
+              its own alert. Purchases there will look like charges with no
+              receipt. Read the newest Job's log for the reason. For Amazon, a
+              login challenge means do NOT retry: that is how the account gets
+              locked. See docs/apps/lading.md, "When a sync fails".
+        - alert: LadingStoreStatusUnknown
+          # Without this, a broken scrape or database would resolve every
+          # LadingStoreNotSyncing. Quiet while LadingDown says it already.
+          expr: |
+            absent(lading_source_expected{namespace="lading"})
+              unless on() (kube_deployment_status_replicas_available{namespace="lading"} < 1)
+          for: 15m
+          labels:
+            severity: high
+            service: lading
+            category: availability
+          annotations:
+            summary: "Nothing is reporting which stores are syncing"
+            description: >-
+              Prometheus has had no per-store sync state from lading for 15
+              minutes, so LadingStoreNotSyncing cannot fire. /metrics answers
+              503 when lading cannot read its database.
         - alert: LadingSyncFailed
           # The newest scheduled run is over and did not succeed. No retry
           # follows (backoffLimit 0, on purpose), so this stays until the
@@ -54,8 +104,9 @@ spec:
           annotations:
             summary: "lading sync {{ $labels.cronjob }} failed"
             description: >-
-              The last run of {{ $labels.cronjob }} exited 2 or was killed
-              (45 minute timeout). Read its Job's log before rerunning. An
+              The last run of {{ $labels.cronjob }} crashed, ran nothing or was
+              killed (timeout). This is the whole job, not one store. Read
+              its Job's log before rerunning. An
               AmazonOrdersAuthError or a JavaScript challenge means do NOT
               retry in a loop: that is how the account gets challenge-locked.
               See docs/apps/lading.md, "When a sync fails".
