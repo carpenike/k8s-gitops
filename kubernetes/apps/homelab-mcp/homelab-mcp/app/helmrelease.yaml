@@ -125,6 +125,10 @@ spec:
               # cd51ef1, 0.101.1: carpenike/mcp#251, coordinates inside log,
               # trace and automation text are masked. Digest from image
               # workflow run 51086210839.
+              # 628743f, 0.102.0: carpenike/mcp#252, ha_updates (list, install
+              # and put back HACS modules, restart Home Assistant), loaded by
+              # "ha_updates" in HOMELAB_MCP_TOOL_CATEGORIES. Digest from image
+              # workflow run 51139989496.
               # 7988b02: carpenike/mcp#235, read-only finances_watch (fees,
               # rising bills, unusual purchases), loaded by "finances_watch" in
               # HOMELAB_MCP_TOOL_CATEGORIES. Digest from the image workflow run
@@ -305,7 +309,7 @@ spec:
               # follows a floating tag and this pins the immutable sha- one,
               # so it is bumped by hand on every release.
               repository: ghcr.io/carpenike/homelab-mcp
-              tag: sha-cd51ef1b8e0d833f86098ee4a2d40794ebc8e1a4@sha256:df6f7ec8bc3dcac03952968defaeb24211121174130e79ce53957feb06b97f3a
+              tag: sha-628743f84a8b276cf4c7285cb5cc3f5a3e120896@sha256:8447fc0b1630affbcc758c59e3836398d563ef340cf2bf355d0cb6231fbc39e0
             command:
               - /bin/sh
               - -c
@@ -408,8 +412,13 @@ spec:
               # finances_review (carpenike/mcp#221, enabled by Ryan 2026-12-03):
               # the weekly check-in, monthly review packet, and the review
               # record behind its preview -> confirm gate.
+              # ha_updates (carpenike/mcp#252; Ryan, 2026-12-22): HACS module
+              # updates and a Home Assistant restart, preview then confirm.
+              # Its write tools answer only on HOMELAB_MCP_HA_UPDATE_VIEWS
+              # (default /mcp/full): HACS code runs inside Home Assistant, so
+              # never add an unattended agent's view. Off switch: remove it here.
               HOMELAB_MCP_TOOL_CATEGORIES: >-
-                ["mfp", "cooklang", "ha", "grocy", "paperless", "arcraiders",
+                ["mfp", "cooklang", "ha", "ha_updates", "grocy", "paperless", "arcraiders",
                 "gatus", "fidelity", "finances", "finances_docs", "finances_loans",
                 "finances_policy", "finances_sentinel", "finances_ui", "money", "school",
                 "school_today",
@@ -1160,12 +1169,12 @@ spec:
           actual:
             image:
               # Built by carpenike/mcp .github/workflows/image.yml from main
-              # (cd51ef1, carpenike/mcp#251; the sidecar is unchanged since
+              # (628743f, carpenike/mcp#252; the sidecar is unchanged since
               # 6b98fd0, carpenike/mcp#234, which added POST
               # /transactions/delete-pending). Moves with the app image above.
-              # Digest from the image workflow run 51086210839 push log.
+              # Digest from the image workflow run 51139989496 push log.
               repository: ghcr.io/carpenike/homelab-mcp-actual-sidecar
-              tag: sha-cd51ef1b8e0d833f86098ee4a2d40794ebc8e1a4@sha256:67dc78f64aaf4ef74dd79bd4429cb309100a5fd1c6f15a23b4ee31e4730aca1f
+              tag: sha-628743f84a8b276cf4c7285cb5cc3f5a3e120896@sha256:a6c230f9756194f04625bd3b340ccee8a77324f14e31b6876dcc2f4b7cddcc71
             env:
               SIDECAR_HOST: 127.0.0.1
               SIDECAR_PORT: "9210"
