@@ -13,11 +13,11 @@ credential can place orders and change shipping addresses.
 
 Namespace `lading`, chart `app-template` 5.3.0, image
 `ghcr.io/carpenike/lading`, pinned by tag and digest to lading main
-`8ac58e1` (#13, 0.8.0).
+`1030dca` (#14, 0.9.0).
 
 | Controller | Kind | Schedule (`America/New_York`) | Secret | State volume |
 | --- | --- | --- | --- | --- |
-| `lading` | Deployment, 1 replica | always on, `/healthz` on 9230 | `lading-health`: reader DSN only | none |
+| `lading` | Deployment, 1 replica | always on, `/healthz` and `/metrics` on 9230 | `lading-health`: reader DSN only | none |
 | `sync-ryan` | CronJob | `20 4 * * *` (module default 04:20) | `lading-ryan`, seeds `lading-ryan-seeds` | `lading-ryan-state` |
 | `sync-steffi` | CronJob | `40 5 * * *` (Forge `05:40`) | `lading-steffi`, seed `lading-steffi-seeds` | `lading-steffi-state` |
 | `receipts-ryan` | CronJob | `0 18 * * *`, Costco, Sam's Club, Safeway and Walmart only | `lading-receipts` (owner DSN only) | `lading-ryan-state` |
@@ -55,7 +55,7 @@ Namespace `lading`, chart `app-template` 5.3.0, image
   `concurrencyPolicy: Forbid`. lading has no retry loop on purpose: a failed
   login retried is how an Amazon account gets challenge-locked. A failed run
   stays failed until the next day or a person.
-- Exit 0 and 1 (partial) are success, as Forge's `SuccessExitStatus=0 1`.
+- Exit 0, 1 (partial) and 3 (a store failed) complete the Job; see [Alerts](#alerts).
   The run is killed after 45 minutes (Forge's `TimeoutStartSec`).
 - One PVC per account (ceph-block, RWO, 1Gi), mounted at `/var/lib/lading`
   with `LADING_STATE_DIR` and `HOME` there. It holds the Amazon cookie jar
@@ -166,20 +166,24 @@ until the first sync. After the restore the schema is already there.
 
 ## Alerts
 
-nix-config has no lading Prometheus rule. Forge alerted through Gatus on
-`/healthz` and a systemd service-down rule. lading has no `/metrics`, so the
-rules use kube-state-metrics, per CronJob (one per account):
+One alert per store and account, plus three for the machinery around them:
 
 | Alert | Fires when |
 | --- | --- |
+| `LadingStoreNotSyncing` | That store's newest finished run for that account failed, or it has had no success for 36h (`stale_after_hours`), or never |
+| `LadingStoreStatusUnknown` | Prometheus has no per-store state, so the alert above cannot fire |
+| `LadingSyncFailed` | A CronJob's newest run crashed, ran nothing or was killed: the whole job, not one store |
+| `LadingSyncStale` | No completed run of a CronJob for 36h, or none ever on one older than that |
 | `LadingDown` | The health Deployment has no available replica for 10 minutes |
-| `LadingSyncFailed` | The newest run of that account's CronJob finished without success |
-| `LadingSyncStale` | No successful run for 36h (`stale_after_hours`), or none ever on a CronJob older than that |
 
-These see the Job's exit status only. Per-source freshness within a run
-(Amazon, Costco, Sam's Club, Safeway, Walmart) is on `/healthz`, which nothing scrapes yet.
-Until the cutover the sync CronJobs are suspended, so `LadingSyncStale` fires
-36 hours after merge: merge this at the cutover (docs/history/forge-cutover.md).
+- The store alerts come from lading's `/metrics` (0.9.0). Their `name` label
+  is `<store>-<account>`, and Forge's Alertmanager groups on
+  `alertname, name`, so each one is its own notification. Amazon's orders and
+  transactions share a login and share one alert.
+- `lading-sync` exits 0 (ok), 1 (partial), 2 (nothing ran, or it crashed) or
+  3 (a store failed and is recorded). The CronJobs treat 0, 1 and 3 as
+  complete. Until 0.9.0 one failing store failed the Job, so Walmart kept the
+  shared alerts on.
 
 ### When a sync fails
 
