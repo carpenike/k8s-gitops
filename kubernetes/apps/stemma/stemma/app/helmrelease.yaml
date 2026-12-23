@@ -43,9 +43,9 @@ spec:
           migrate:
             image: &image
               # Built by carpenike/stemma .github/workflows/image.yml from main
-              # (15684d9, carpenike/stemma #14).
+              # (e92a0f7, carpenike/stemma #19).
               repository: ghcr.io/carpenike/stemma
-              tag: sha-4fe2f6e3f36089be544f9ebe579c4681bd2a67c7@sha256:776043d1cc22f7861786171bb9e6db55f89aa2df42b304dc2de0e6b7e3db7f80
+              tag: sha-e92a0f72439f4a7e7a639714d2460b4dc0070c67@sha256:82b92a3c714c1cabe6cd5bae59ed08a1e2e65582584c6e0cb09795de4c4ae15a
             command:
               - stemma
               - migrate
