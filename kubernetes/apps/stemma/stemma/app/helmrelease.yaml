@@ -43,9 +43,9 @@ spec:
           migrate:
             image: &image
               # Built by carpenike/stemma .github/workflows/image.yml from main
-              # (95b75b8, carpenike/stemma #12).
+              # (594ec26, carpenike/stemma #13).
               repository: ghcr.io/carpenike/stemma
-              tag: sha-95b75b8ab8ab2a5645a9d86c90706cde28879fc7@sha256:b485dba4cfe7c41e979f1d778608ce8ccf5190967001f4ba31edd0172c814fb3
+              tag: sha-594ec26e301818346ab58d6902da69f4ddfc03ff@sha256:060fe32dc562f1cd58553f94112923a7651a76d435dfbe626a2ccd1383b89476
             command:
               - stemma
               - migrate
@@ -81,6 +81,18 @@ spec:
               S3_ENDPOINT: http://rook-ceph-rgw-ceph-objectstore.rook-ceph.svc.cluster.local
               S3_REGION: us-east-1
               S3_BUCKET_ORIGINALS: stemma-originals
+              # The gallery's small pictures (Stemma build step 12).
+              S3_BUCKET_DERIVED: stemma-derived
+              DERIVED_S3_ACCESS_KEY_ID: &derivedKeyId
+                valueFrom:
+                  secretKeyRef:
+                    name: stemma-derived
+                    key: AWS_ACCESS_KEY_ID
+              DERIVED_S3_SECRET_ACCESS_KEY: &derivedSecret
+                valueFrom:
+                  secretKeyRef:
+                    name: stemma-derived
+                    key: AWS_SECRET_ACCESS_KEY
             envFrom:
               - secretRef:
                   name: stemma-api
@@ -118,7 +130,9 @@ spec:
                 cpu: 20m
                 memory: 128Mi
               limits:
-                memory: 512Mi
+                # Making pictures from two 63-megapixel TIFF scans at once
+                # peaked at 961 MB in a test.
+                memory: 1536Mi
       worker:
         replicas: 1
         strategy: Recreate
@@ -140,6 +154,10 @@ spec:
               S3_ENDPOINT: http://rook-ceph-rgw-ceph-objectstore.rook-ceph.svc.cluster.local
               S3_REGION: us-east-1
               S3_BUCKET_ORIGINALS: stemma-originals
+              # For `stemma make-thumbs`.
+              S3_BUCKET_DERIVED: stemma-derived
+              DERIVED_S3_ACCESS_KEY_ID: *derivedKeyId
+              DERIVED_S3_SECRET_ACCESS_KEY: *derivedSecret
               S3_BUCKET_PUBLIC_SITE: stemma-public-site
               SITE_S3_ACCESS_KEY_ID: &siteKeyId
                 valueFrom:

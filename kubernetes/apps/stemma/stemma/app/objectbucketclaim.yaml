@@ -30,3 +30,17 @@ metadata:
 spec:
   bucketName: stemma-public-site
   storageClassName: ceph-bucket
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/objectbucket.io/objectbucketclaim_v1alpha1.json
+# Pictures made from the originals for the owner's Artifacts gallery
+# (Stemma's spec, section 8, bucket `derived`). Used by the api and the
+# worker, never by web or export. Rook creates Secret and ConfigMap
+# stemma-derived with this bucket's credentials only. Rebuildable: the api
+# makes a missing picture again, and `stemma make-thumbs` makes them all.
+apiVersion: objectbucket.io/v1alpha1
+kind: ObjectBucketClaim
+metadata:
+  name: stemma-derived
+spec:
+  bucketName: stemma-derived
+  storageClassName: ceph-bucket

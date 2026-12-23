@@ -22,15 +22,18 @@ the stemma repository's `.github/workflows/image.yml` on the
 | `export` | CronJob, hourly at :17 | `stemma export-public`: rebuilds the public site into `stemma-public-site` through the public role. Refuses the whole run, writing nothing, if a page would name a living person or carry a raw note | `stemma-worker` |
 
 `stemma` and `worker` mount Rook's `stemma-originals` Secret for that bucket.
+They read `stemma-derived`'s keys as `DERIVED_S3_ACCESS_KEY_ID` and
+`DERIVED_S3_SECRET_ACCESS_KEY`.
 `web`, `export` and `worker` read `stemma-public-site`'s keys as
 `SITE_S3_ACCESS_KEY_ID` and `SITE_S3_SECRET_ACCESS_KEY`. `web` never gets
-the originals keys, the owner role or MCP.
+the originals or derived keys, the owner role or MCP.
 
 | Storage | What |
 | --- | --- |
 | Database `stemma` on postgres17 | Every fact. Roles in [postgres17.md](../platform/postgres17.md#stemma) |
 | ObjectBucketClaim `stemma-originals` (`ceph-bucket`) | Every imported file, keyed by content hash. Flux never prunes it |
 | ObjectBucketClaim `stemma-public-site` (`ceph-bucket`) | The prebuilt public site. Rebuilt by every export, so it may be pruned |
+| ObjectBucketClaim `stemma-derived` (`ceph-bucket`) | Small pictures for the owner's Artifacts gallery, made from the originals. Rebuildable, so it may be pruned |
 | PVC `stemma-intake` (`ceph-filesystem`, RWX, 20Gi) | The intake folder, mounted at `/intake` in the worker only. Nothing permanent |
 
 ## Network
@@ -101,8 +104,12 @@ kubectl -n stemma cp ./bundles "${pod#pod/}:/intake/bundles"
 
 kubectl -n stemma exec deploy/stemma-worker -- stemma import-gedcom /intake/tree.ged
 kubectl -n stemma exec deploy/stemma-worker -- stemma import-files /intake/bundles
+kubectl -n stemma exec deploy/stemma-worker -- stemma make-thumbs
 kubectl -n stemma exec deploy/stemma-worker -- stemma pass-b I231
 ```
+
+`make-thumbs` makes the gallery's pictures ahead of time. Run it after each
+file import; without it the first visit makes them, more slowly.
 
 Each command prints counts only, never names. Then sign in at the owner
 host with Pocket ID and review the proposals.
@@ -123,7 +130,6 @@ Migration `0004_quests` (stemma #7) runs in the `migrate` init container.
 - The bucket is not versioned or object-locked. Stemma never overwrites a
   key, but the bucket does not enforce it.
 - No nightly database dump to a `backups` bucket yet; postgres17's own
-  backups cover the database. The `derived` and `public-site` buckets come
-  with later build steps.
+  backups cover the database.
 - The intake sync from OneDrive is not built. The intake folder is filled by
   hand.
