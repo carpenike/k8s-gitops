@@ -145,6 +145,9 @@ spec:
               # 5a59878, 0.103.1: carpenike/mcp#255, version only for this image; the
               # change is the Actual sidecar's (see its image below). Digest from
               # image workflow run 51235936822.
+              # f311913, 0.103.2: carpenike/mcp#259, scheduled reports accept the
+              # materialized policy path. Digest from image workflow run
+              # 51427184094.
               # 7988b02: carpenike/mcp#235, read-only finances_watch (fees,
               # rising bills, unusual purchases), loaded by "finances_watch" in
               # HOMELAB_MCP_TOOL_CATEGORIES. Digest from the image workflow run
@@ -325,7 +328,7 @@ spec:
               # follows a floating tag and this pins the immutable sha- one,
               # so it is bumped by hand on every release.
               repository: ghcr.io/carpenike/homelab-mcp
-              tag: sha-5a598781229080d4ca4a6b1a0eebdc613f63e201@sha256:db4f4a5181bfcdea69a2fedc893690967f5fd39e5ea9bf7336d47325e6c16d40
+              tag: sha-f311913d68e5dffdbb58618c60f1a6cb7a846353@sha256:e5a638aad5c20ccb935620c5ea07201b495effdc1a02b8b2f1b08de0406e56d9
             command:
               - /bin/sh
               - -c
@@ -1192,13 +1195,14 @@ spec:
           actual:
             image:
               # Built by carpenike/mcp .github/workflows/image.yml from main
-              # (5a59878, carpenike/mcp#255: Actual client 26.12.0 on Node 24).
+              # (f311913, carpenike/mcp#259; the sidecar is unchanged since
+              # 5a59878, carpenike/mcp#255: Actual client 26.12.0 on Node 24).
               # The server on Forge is 26.12.0 (nix-config#1573) and must never be
               # older than this client: the sidecar refuses to start if it is.
               # Moves with the app image above. Digest from the image workflow run
-              # 51235936822 push log.
+              # 51427184094 push log.
               repository: ghcr.io/carpenike/homelab-mcp-actual-sidecar
-              tag: sha-5a598781229080d4ca4a6b1a0eebdc613f63e201@sha256:2ac336f489f556aa645528807a0161d179297d7d18b53bbeb03d086eddbabe8b
+              tag: sha-f311913d68e5dffdbb58618c60f1a6cb7a846353@sha256:36db3aa26c607d0760debf6540bd38c18e8f8d076923b956ba45776070efa2d8
             env:
               SIDECAR_HOST: 127.0.0.1
               SIDECAR_PORT: "9210"
