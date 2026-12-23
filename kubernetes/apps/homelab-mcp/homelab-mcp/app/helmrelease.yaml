@@ -142,6 +142,9 @@ spec:
               # dd59a23, 0.103.0: carpenike/mcp#258, ha_call_service can set an
               # allowlisted humidifier's mode and a 25-40% target. Digest from
               # image workflow run 51207547260.
+              # 5a59878, 0.103.1: carpenike/mcp#255, version only for this image; the
+              # change is the Actual sidecar's (see its image below). Digest from
+              # image workflow run 51235936822.
               # 7988b02: carpenike/mcp#235, read-only finances_watch (fees,
               # rising bills, unusual purchases), loaded by "finances_watch" in
               # HOMELAB_MCP_TOOL_CATEGORIES. Digest from the image workflow run
@@ -322,7 +325,7 @@ spec:
               # follows a floating tag and this pins the immutable sha- one,
               # so it is bumped by hand on every release.
               repository: ghcr.io/carpenike/homelab-mcp
-              tag: sha-dd59a23dd922f720789fbd1244723c660df3ffa3@sha256:17d56045e0efeac5706b698a0e76ccb42f98bd3d1ec994c980397f3a422c3950
+              tag: sha-5a598781229080d4ca4a6b1a0eebdc613f63e201@sha256:db4f4a5181bfcdea69a2fedc893690967f5fd39e5ea9bf7336d47325e6c16d40
             command:
               - /bin/sh
               - -c
@@ -1189,12 +1192,13 @@ spec:
           actual:
             image:
               # Built by carpenike/mcp .github/workflows/image.yml from main
-              # (dd59a23, carpenike/mcp#258; the sidecar is unchanged since
-              # 6b98fd0, carpenike/mcp#234, which added POST
-              # /transactions/delete-pending). Moves with the app image above.
-              # Digest from the image workflow run 51207547260 push log.
+              # (5a59878, carpenike/mcp#255: Actual client 26.12.0 on Node 24).
+              # The server on Forge is 26.12.0 (nix-config#1573) and must never be
+              # older than this client: the sidecar refuses to start if it is.
+              # Moves with the app image above. Digest from the image workflow run
+              # 51235936822 push log.
               repository: ghcr.io/carpenike/homelab-mcp-actual-sidecar
-              tag: sha-dd59a23dd922f720789fbd1244723c660df3ffa3@sha256:1ff8a1c74b0b838e513a3050498b98f0c91b7a9edb9f930d8b9fda476fff7fad
+              tag: sha-5a598781229080d4ca4a6b1a0eebdc613f63e201@sha256:2ac336f489f556aa645528807a0161d179297d7d18b53bbeb03d086eddbabe8b
             env:
               SIDECAR_HOST: 127.0.0.1
               SIDECAR_PORT: "9210"
