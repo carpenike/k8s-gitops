@@ -139,6 +139,9 @@ spec:
               # values inside log, trace and automation text are masked. Also
               # carries carpenike/mcp#254 (Python lock, uv, supercronic and base
               # image refresh). Digest from image workflow run 51169168600.
+              # dd59a23, 0.103.0: carpenike/mcp#258, ha_call_service can set an
+              # allowlisted humidifier's mode and a 25-40% target. Digest from
+              # image workflow run 51207547260.
               # 7988b02: carpenike/mcp#235, read-only finances_watch (fees,
               # rising bills, unusual purchases), loaded by "finances_watch" in
               # HOMELAB_MCP_TOOL_CATEGORIES. Digest from the image workflow run
@@ -319,7 +322,7 @@ spec:
               # follows a floating tag and this pins the immutable sha- one,
               # so it is bumped by hand on every release.
               repository: ghcr.io/carpenike/homelab-mcp
-              tag: sha-25ebb29be964e7cb5b6a0823c018b446305d99e9@sha256:b324f38cc457def6e459e30b5c32a3cfddea08dd75c32fe71075e35b7619a152
+              tag: sha-dd59a23dd922f720789fbd1244723c660df3ffa3@sha256:17d56045e0efeac5706b698a0e76ccb42f98bd3d1ec994c980397f3a422c3950
             command:
               - /bin/sh
               - -c
@@ -469,10 +472,13 @@ spec:
               # inventory: real lights (not Z-Wave "basic" or status-LED
               # entities), switches that are light relays or TV plugs, the
               # ecobee (climate.study; the two fireplace thermostats are not
-              # listed), and media players. homelab-mcp's built-in denylist
-              # (locks, covers, alarms, scripts, automations, freezers,
-              # heaters, fireplaces, pumps, chargers, ...) wins over this list.
-              # Setpoints 60-76 F, volume <= 0.6, hvac off refused (defaults).
+              # listed), its humidifier (humidifier.study: mode and target
+              # only; Ryan, 2026-12-22), and media players. homelab-mcp's
+              # built-in denylist (locks, covers, alarms, scripts, automations,
+              # freezers, heaters, fireplaces, pumps, chargers, ...) wins over
+              # this list.
+              # Setpoints 60-76 F, volume <= 0.6, humidity 25-40%, hvac off
+              # refused (defaults).
               HOMELAB_MCP_HA_CONTROL_ENTITY_ALLOWLIST: >-
                 [
                 "light.bar_back_ceiling_1", "light.bar_ceiling_lights",
@@ -540,7 +546,7 @@ spec:
                 "switch.upstairs_taylor_switch_lights_ceiling",
                 "switch.upstairs_taylor_switch_lights_wall",
                 "switch.basement_tv_switch_relay", "switch.livingroom_tv_switch_relay",
-                "climate.study", "media_player"
+                "climate.study", "humidifier.study", "media_player"
                 ]
               # Belt and braces for entities whose ids slip past the globs.
               HOMELAB_MCP_HA_CONTROL_ENTITY_DENYLIST: >-
@@ -1183,12 +1189,12 @@ spec:
           actual:
             image:
               # Built by carpenike/mcp .github/workflows/image.yml from main
-              # (25ebb29, carpenike/mcp#257; the sidecar is unchanged since
+              # (dd59a23, carpenike/mcp#258; the sidecar is unchanged since
               # 6b98fd0, carpenike/mcp#234, which added POST
               # /transactions/delete-pending). Moves with the app image above.
-              # Digest from the image workflow run 51169168600 push log.
+              # Digest from the image workflow run 51207547260 push log.
               repository: ghcr.io/carpenike/homelab-mcp-actual-sidecar
-              tag: sha-25ebb29be964e7cb5b6a0823c018b446305d99e9@sha256:a9a30e3f20750d9a55edb6523dbc4bc9f4d5088d6fcc8c0f8488289d0405a0d4
+              tag: sha-dd59a23dd922f720789fbd1244723c660df3ffa3@sha256:1ff8a1c74b0b838e513a3050498b98f0c91b7a9edb9f930d8b9fda476fff7fad
             env:
               SIDECAR_HOST: 127.0.0.1
               SIDECAR_PORT: "9210"
