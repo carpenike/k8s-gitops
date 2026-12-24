@@ -51,9 +51,10 @@ spec:
               HOMELAB_MCP_BIND_ADDRESS: 0.0.0.0
               HOMELAB_MCP_PORT: "9200"
               HOMELAB_MCP_LOG_LEVEL: info
-              # Only envoy-internal reaches port 9200 (policy below), so its
-              # X-Forwarded-For is the one to trust.
-              HOMELAB_MCP_TRUSTED_PROXY_IPS: "*"
+              # The pod network: Envoy, and cloudflared in front of a public
+              # one. Not "*", which takes the first X-Forwarded-For entry, and
+              # a caller can write that one to get around the rate limits.
+              HOMELAB_MCP_TRUSTED_PROXY_IPS: 10.42.0.0/16
               HOMELAB_MCP_POCKETID_ISSUER: https://id.${SECRET_DOMAIN}
               HOMELAB_MCP_TOOL_CATEGORIES: '["mfp"]'
               HOMELAB_MCP_MFP_ENABLED: "true"
