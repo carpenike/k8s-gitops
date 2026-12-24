@@ -92,6 +92,7 @@ Vault `k8s-secrets`.
 | Item | Fields | Used by |
 | --- | --- | --- |
 | `esphome` | `secrets_yaml` | The whole `secrets.yaml`, exactly Forge's sops value `esphome/secrets.yaml`, never printed. New item |
+| `esphome-gitops` | `deploy_key` | The git-sync sidecar. An ed25519 key whose public half is a deploy key on `carpenike/esphome-config` with write access on |
 | `pocket-id-gateway` | `client_id`, `client_secret` | Existing; copied into `esphome-oidc` for the route policy |
 | `volsync-r2-template`, `volsync-nas1-template` | Existing fields | Backups, path `<REPOSITORY_TEMPLATE>/esphome` |
 
@@ -107,8 +108,39 @@ on the change (reloader).
 The dashboard's editor writes to `esphome-config`, which is backed up.
 `secrets.yaml` is read-only there; change it in 1Password. For bulk edits,
 `kubectl -n home-automation cp` or `exec` into the pod. VS Code over SSH
-to Forge goes away. Putting the YAMLs in a private git repository with
-git-sync, as hass-config is, is a possible follow-up.
+to Forge goes away. Changes can also come from GitHub, below.
+
+## Sync with GitHub
+
+`/config` is a git repository, and the dashboard commits every YAML edit to
+it. The `git-sync` sidecar (`esphome/app/git-sync/sync.py`) keeps its `main`
+level with `carpenike/esphome-config` (private) every minute:
+
+- A dashboard commit is pushed.
+- A pull request merged on GitHub is merged into `/config`. The dashboard
+  then shows the new YAML. **Nothing is flashed**: press Install.
+- Changes to different lines on both sides are merged.
+- The same lines changed on both sides: nothing is touched on either side,
+  and `ESPHomeGitSyncConflict` fires. An edit the dashboard has not
+  committed yet is never overwritten.
+
+This is not the read-only git-sync that hass-config uses, because the
+dashboard writes to the files.
+
+The repository must stay private. Every device YAML holds its API encryption
+key, because the dashboard writes a new device's key into its file.
+`secrets.yaml` is ignored and never pushed. A device YAML can hold C++ and
+remote components that run at build time and on the device, so review a pull
+request there like code. Its `main` takes changes by pull request only,
+except from the sidecar's deploy key.
+
+To resolve a conflict, read the file names in
+`kubectl -n home-automation logs deploy/esphome -c git-sync`, then edit the
+file in the dashboard so that the lines match GitHub's. The next run merges.
+Make any further change after that.
+
+The dashboard commits only the YAML it knows. `ESPHomeConfigUncommitted`
+fires when something else in `/config` stays uncommitted for 6 hours.
 
 ## Before the cutover
 
@@ -257,8 +289,10 @@ to 1.
 ## Monitoring
 
 `ESPHomeDown` (kube-state-metrics) fires when the Deployment should run
-and has had no ready pod for 15 minutes. Device health stays on Forge: the
-fleet collector, its two alerts and the freezer Gatus checks.
+and has had no ready pod for 15 minutes. `ESPHomeGitSyncConflict`,
+`ESPHomeGitSyncStalled` and `ESPHomeConfigUncommitted` cover the GitHub sync.
+Device health stays on Forge: the fleet collector, its two alerts and the
+freezer Gatus checks.
 
 ## Open issues
 

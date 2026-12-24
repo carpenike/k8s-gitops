@@ -26,6 +26,10 @@
 # one slow first build per platform. secrets.yaml comes from 1Password
 # (externalsecret.yaml), mounted read-only over /config/secrets.yaml.
 #
+# Sync with GitHub: the dashboard commits YAML edits to the git repository in
+# /config; the git-sync sidecar (git-sync/sync.py) pushes them to the private
+# carpenike/esphome-config and merges its main back. It flashes nothing.
+#
 # Firmware builds are CPU and memory heavy (Forge: 6G limit, 512M
 # reservation, 4 CPUs; ESP-IDF builds take 4-6 GB). Idle is about 100 MB.
 # The limits match Forge; the requests are what idle needs, so a build
@@ -83,7 +87,7 @@ spec:
                 memory: 128Mi
         containers:
           app:
-            image:
+            image: &esphome
               repository: ghcr.io/esphome/esphome
               # renovate: datasource=docker depName=ghcr.io/esphome/esphome
               tag: 2026.11.3@sha256:8a5dce607bbb74329710d272a093a77f4259cd5c57a072e59241f1239454f58f
@@ -150,6 +154,41 @@ spec:
               limits:
                 cpu: "4"
                 memory: 6Gi
+          git-sync:
+            # The dashboard's own image: it has git, ssh and Python, and the
+            # same git writes the repository from both containers.
+            image: *esphome
+            command:
+              - python3
+              - -u
+              - /etc/git-sync/sync.py
+            env:
+              SYNC_REMOTE: git@github.com:carpenike/esphome-config.git
+              GIT_SSH_COMMAND: >-
+                ssh -F /dev/null -i /etc/git-secret/ssh
+                -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=20
+                -o StrictHostKeyChecking=yes
+                -o UserKnownHostsFile=/etc/git-sync/known_hosts
+              HOME: /tmp
+              PYTHONDONTWRITEBYTECODE: "1"
+              METRICS_PORT: "9102"
+              # The Cilium address only, not the VLAN 30 one.
+              METRICS_HOST:
+                valueFrom:
+                  fieldRef:
+                    fieldPath: status.podIP
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop:
+                  - ALL
+            resources:
+              requests:
+                cpu: 5m
+                memory: 32Mi
+              limits:
+                memory: 256Mi
     defaultPodOptions:
       annotations:
         k8s.v1.cni.cncf.io/networks: '[{"name":"vlan30","namespace":"kube-system","ips":["10.30.0.34/16"]}]'
@@ -175,6 +214,19 @@ spec:
         ports:
           http:
             port: 6052
+          metrics:
+            port: 9102
+    serviceMonitor:
+      app:
+        forceRename: esphome
+        service:
+          identifier: app
+        labels:
+          release: kube-prometheus-stack
+        endpoints:
+          - port: metrics
+            path: /metrics
+            interval: 60s
     persistence:
       config:
         type: persistentVolumeClaim
@@ -186,6 +238,8 @@ spec:
         advancedMounts:
           esphome:
             app:
+              - path: /config
+            git-sync:
               - path: /config
       cache:
         type: persistentVolumeClaim
@@ -207,6 +261,27 @@ spec:
               - path: /config/secrets.yaml
                 subPath: secrets.yaml
                 readOnly: true
+      git-sync:
+        type: configMap
+        name: esphome-git-sync
+        advancedMounts:
+          esphome:
+            git-sync:
+              - path: /etc/git-sync
+                readOnly: true
+              # ssh refuses to run for a uid with no passwd entry.
+              - path: /etc/passwd
+                subPath: passwd
+                readOnly: true
+      deploy-key:
+        type: secret
+        name: esphome-deploy-key
+        defaultMode: 0440
+        advancedMounts:
+          esphome:
+            git-sync:
+              - path: /etc/git-secret
+                readOnly: true
       tmp:
         type: emptyDir
         sizeLimit: 4Gi
@@ -214,3 +289,7 @@ spec:
           esphome:
             app:
               - path: /tmp
+                subPath: app
+            git-sync:
+              - path: /tmp
+                subPath: git-sync

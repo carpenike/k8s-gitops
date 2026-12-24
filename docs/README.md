@@ -53,7 +53,7 @@ Node config and first install are next to the files they describe:
 | [scrypted.md](apps/scrypted.md) | Scrypted NVR on VLAN 30 |
 | [home-automation.md](apps/home-automation.md) | EMQX, zigbee2mqtt, Z-Wave JS UI and Home Assistant moved from Forge; hass-config deployed by git-sync; the four cutovers |
 | [go2rtc.md](apps/go2rtc.md) | go2rtc camera relay on VLAN 30 for Home Assistant, moved from Forge: stream URLs in 1Password, the Home Assistant config entry rewrite |
-| [esphome.md](apps/esphome.md) | ESPHome dashboard and firmware builder moved from Forge: VLAN 30, secrets.yaml, the cutover |
+| [esphome.md](apps/esphome.md) | ESPHome dashboard and firmware builder moved from Forge: VLAN 30, secrets.yaml, the two-way sync with GitHub, the cutover |
 | [music-assistant.md](apps/music-assistant.md) | Music Assistant moved from Forge: VLAN 30 for the Sonos players, the copy, and Home Assistant's config entry |
 | [schoolhouse.md](apps/schoolhouse.md) | Schoology ingest CronJob and health server |
 | [lading.md](apps/lading.md) | Amazon, Costco and Sam's Club sync per account, and token seeds |
