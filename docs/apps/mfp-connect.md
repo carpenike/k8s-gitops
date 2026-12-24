@@ -9,19 +9,19 @@ How linking works, what protects each person and what does not:
 
 Manifests: `kubernetes/apps/mfp-connect/`.
 
-**Home network only.** Ryan approved building this and testing it at home
-(2026-12-23). A public address, or inviting anyone, needs Ryan's go-ahead
-first ([below](#before-it-goes-public)).
+**Public since 2026-12-24**, with Ryan's go-ahead. Signing in still takes
+membership of the Pocket ID group `mfp-connect`. Inviting someone is a separate
+decision each time ([below](#before-inviting-someone)).
 
 ## Pieces
 
 | | |
 | --- | --- |
 | Server | Deployment `mfp-connect`, one replica, `Recreate`. Rate limits, request spacing and preview tokens are kept in the process, so never run two. |
-| Route | `mfp.${SECRET_DOMAIN}` on `envoy-internal` only, `native` ([gateway-auth.md](../platform/gateway-auth.md)): the server has its own Pocket ID client. The home network and the tailnet can reach it; the internet cannot. |
+| Route | `mfp.${SECRET_DOMAIN}` on `envoy-external` and `envoy-internal`, `native` ([gateway-auth.md](../platform/gateway-auth.md)): the server has its own Pocket ID client. The internet can reach it. |
 | Database | CloudNativePG `mfp-connect-db`, one instance, 1Gi, **no backups**. Not `postgres17`, so this server has no route to the shared database and a login someone deletes does not stay in its backups. |
 | Secrets | 1Password item `mfp-connect`, below. Nothing is shared with homelab-mcp, and neither server accepts the other's tokens. |
-| Network | Default deny. In: `envoy-internal` on 9200. Out: Pocket ID, `www.` and `api.myfitnesspal.com`, and its own database. |
+| Network | Default deny. In: both gateways on 9200. Out: Pocket ID, `www.` and `api.myfitnesspal.com`, and its own database. |
 
 The namespace is separate from `homelab-mcp` because people outside the
 household will sign in here.
@@ -84,15 +84,18 @@ affected. Once the item exists, force-sync both ExternalSecrets
 Passed on 2026-12-24: MyFitnessPal accepted reads, a log and a delete with
 only the session cookies the extension sends.
 
-## Before it goes public
+## Before inviting someone
 
-- Done: the home test above.
-- Done: a security review of the server. It led to trusting only the pod
-  network for `X-Forwarded-For`, so a caller can't get around the rate limits.
-- A check of which routes admit any Pocket ID user. The gateway login has no
-  group check, and every invited person gets a Pocket ID account.
-- Ryan's go-ahead. Then add `envoy-external` to the HTTPRoute and to the
-  server's network policy.
+- Every invited person gets a Pocket ID account, and the gateway login has no
+  group check. Limit each public app that signs people up by itself to a Pocket
+  ID group first, then give the new account only the `mfp-connect` group.
+- The extension is not in the Chrome Web Store yet. Until it is, the page says
+  to add the copy they were given. Once Google approves the listing, set
+  `HOMELAB_MCP_MFP_CONNECT_EXTENSION_ID` to the Store's id and
+  `HOMELAB_MCP_MFP_CONNECT_EXTENSION_IN_STORE` to `"true"` in the same change.
+- Checked on 2026-12-24: the home test above, and a security review of the
+  server. The review led to trusting only the pod network for
+  `X-Forwarded-For`, so a caller can't get around the rate limits.
 
 ## Removing someone, and turning it off
 

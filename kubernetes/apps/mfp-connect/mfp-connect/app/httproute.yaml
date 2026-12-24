@@ -3,9 +3,9 @@
 # and this server's own OAuth endpoints. It signs people in with its own
 # Pocket ID client, so the route is native (docs/platform/gateway-auth.md).
 #
-# envoy-internal ONLY. Ryan approved a home-network test (2026-12-23), not a
-# public address. Do not add envoy-external without Ryan's go-ahead
-# (docs/apps/mfp-connect.md, "Before it goes public").
+# Public since Ryan approved it (2026-12-24, docs/apps/mfp-connect.md):
+# invited people and claude.ai reach it from outside. Also on envoy-internal,
+# so the home network goes to it directly instead of through Cloudflare.
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
@@ -16,6 +16,8 @@ spec:
   hostnames:
     - mfp.${SECRET_DOMAIN}
   parentRefs:
+    - name: envoy-external
+      namespace: network
     - name: envoy-internal
       namespace: network
   rules:
