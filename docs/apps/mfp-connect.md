@@ -81,13 +81,14 @@ affected. Once the item exists, force-sync both ExternalSecrets
 5. Click **Disconnect** on the page. The tools should then say no account is
    linked.
 
-What this test has to prove: MyFitnessPal accepts reads and writes with only
-the session cookies the extension sends. That is inferred, not confirmed.
+Passed on 2026-12-24: MyFitnessPal accepted reads, a log and a delete with
+only the session cookies the extension sends.
 
 ## Before it goes public
 
-- The home test above passed.
-- A security review of the server.
+- Done: the home test above.
+- Done: a security review of the server. It led to trusting only the pod
+  network for `X-Forwarded-For`, so a caller can't get around the rate limits.
 - A check of which routes admit any Pocket ID user. The gateway login has no
   group check, and every invited person gets a Pocket ID account.
 - Ryan's go-ahead. Then add `envoy-external` to the HTTPRoute and to the
