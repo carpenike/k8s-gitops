@@ -45,6 +45,7 @@ Node config and first install are next to the files they describe:
 | [hermes-memory.md](apps/hermes-memory.md) | Hindsight, the bots' shared long-term memory |
 | [litellm.md](apps/litellm.md) | LiteLLM proxy on the internal gateway, its models and keys |
 | [homelab-mcp.md](apps/homelab-mcp.md) | Claude tools server at `mcp.`: views and MFP cookies |
+| [mfp-connect.md](apps/mfp-connect.md) | MyFitnessPal tools for invited people, each on their own linked account: home network only for now |
 | [openproject.md](apps/openproject.md) | OpenProject task board for Ryan and the bots: database, sign-in, backups |
 | [grok-board-guide.md](apps/grok-board-guide.md) | The task board instructions to paste into a Grok bot |
 | [matrix.md](apps/matrix.md) | Tuwunel homeserver, first admin, and Hermes bot provisioning |

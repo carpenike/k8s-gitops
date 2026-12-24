@@ -1,0 +1,183 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/helm.toolkit.fluxcd.io/helmrelease_v2.json
+# The MyFitnessPal linking server (carpenike/mcp docs/MFP-CONNECT.md): the
+# homelab-mcp image in a mode that serves the mfp_* tools and nothing else,
+# each person on a login they linked themselves at /connect. The server
+# refuses to start if any other tool, shared login or named user is set.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: mfp-connect
+spec:
+  chartRef:
+    kind: OCIRepository
+    name: mfp-connect
+  interval: 1h
+  timeout: 10m
+  values:
+    defaultPodOptions:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      imagePullSecrets:
+        - name: ghcr-pull
+      dnsConfig:
+        options:
+          - name: ndots
+            value: "1"
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+    controllers:
+      mfp-connect:
+        # One replica, never two at once: request spacing, rate limits and
+        # preview tokens are kept in the process.
+        replicas: 1
+        strategy: Recreate
+        annotations:
+          reloader.stakater.com/auto: "true"
+        containers:
+          app:
+            image:
+              # 7932001, 0.104.0: carpenike/mcp#260, the linking server.
+              # Digest from image workflow run 51478446441. Bumped by hand,
+              # apart from homelab-mcp's pin; Renovate does not follow it.
+              repository: ghcr.io/carpenike/homelab-mcp
+              tag: sha-7932001358dc3679fafea3575d8b35e04a8df2f4@sha256:8210459bed611068bc6a9eda2e072fea81bc562b349b5c42c8b16536de727980
+            env:
+              HOMELAB_MCP_PUBLIC_BASE_URL: https://mfp.${SECRET_DOMAIN}
+              HOMELAB_MCP_BIND_ADDRESS: 0.0.0.0
+              HOMELAB_MCP_PORT: "9200"
+              HOMELAB_MCP_LOG_LEVEL: info
+              # Only envoy-internal reaches port 9200 (policy below), so its
+              # X-Forwarded-For is the one to trust.
+              HOMELAB_MCP_TRUSTED_PROXY_IPS: "*"
+              HOMELAB_MCP_POCKETID_ISSUER: https://id.${SECRET_DOMAIN}
+              HOMELAB_MCP_TOOL_CATEGORIES: '["mfp"]'
+              HOMELAB_MCP_MFP_ENABLED: "true"
+              HOMELAB_MCP_MFP_WRITES_ENABLED: "true"
+              HOMELAB_MCP_MFP_CONNECT_ENABLED: "true"
+              # A Pocket ID group used for nothing else.
+              HOMELAB_MCP_MFP_CONNECT_GROUP: mfp-connect
+              # Public: Chrome derives it from the extension's public key
+              # (carpenike/mcp mfp-connect-extension/build.py prints it).
+              HOMELAB_MCP_MFP_CONNECT_EXTENSION_ID: ajifmmmdapfleobjfkkffhdbaambgbnk
+              HOMELAB_MCP_VIEWS: >-
+                [{"path": "/mcp", "name": "MyFitnessPal", "tools": "all",
+                "read_scope": "mfp-read", "write_scope": "mfp-write",
+                "connect_scopes": "all", "credentials": "per_user",
+                "groups": ["mfp-connect"]}]
+            envFrom:
+              - secretRef:
+                  name: mfp-connect-env
+            probes:
+              liveness: &probe
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /healthz
+                    port: 9200
+                  periodSeconds: 30
+                  timeoutSeconds: 3
+                  failureThreshold: 3
+              readiness: *probe
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /healthz
+                    port: 9200
+                  periodSeconds: 2
+                  failureThreshold: 60
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop:
+                  - ALL
+            resources:
+              requests:
+                cpu: 20m
+                memory: 192Mi
+              limits:
+                cpu: "1"
+                memory: 512Mi
+    service:
+      app:
+        forceRename: mfp-connect
+        controller: mfp-connect
+        ports:
+          http:
+            port: 9200
+    persistence:
+      tmp:
+        type: emptyDir
+        medium: Memory
+        sizeLimit: 16Mi
+        globalMounts:
+          - path: /tmp
+    rawResources:
+      # In: the internal gateway only. Out: Pocket ID, MyFitnessPal and its
+      # own database, so a mistake here cannot reach the main server, the
+      # shared Postgres or anything else in the house.
+      policy:
+        forceRename: mfp-connect
+        manifest:
+          apiVersion: cilium.io/v2
+          kind: CiliumNetworkPolicy
+          spec:
+            endpointSelector:
+              matchLabels:
+                app.kubernetes.io/name: mfp-connect
+            ingress:
+              - fromEndpoints:
+                  - matchLabels:
+                      k8s:io.kubernetes.pod.namespace: network
+                      gateway.envoyproxy.io/owning-gateway-name: envoy-internal
+                toPorts:
+                  - ports:
+                      - port: "9200"
+                        protocol: TCP
+            egress:
+              - toEndpoints:
+                  - matchLabels:
+                      k8s:io.kubernetes.pod.namespace: kube-system
+                      k8s:k8s-app: kube-dns
+                toPorts:
+                  - ports:
+                      - port: "53"
+                        protocol: ANY
+                    rules:
+                      dns:
+                        - matchName: id.${SECRET_DOMAIN}
+                        - matchName: www.myfitnesspal.com
+                        - matchName: api.myfitnesspal.com
+                        - matchPattern: "*.mfp-connect.svc.cluster.local"
+              - toFQDNs:
+                  - matchName: id.${SECRET_DOMAIN}
+                  - matchName: www.myfitnesspal.com
+                  - matchName: api.myfitnesspal.com
+                toPorts:
+                  - ports:
+                      - port: "443"
+                        protocol: TCP
+              # id.${SECRET_DOMAIN} if it is served by the internal gateway.
+              - toEndpoints:
+                  - matchLabels:
+                      k8s:io.kubernetes.pod.namespace: network
+                      gateway.envoyproxy.io/owning-gateway-name: envoy-internal
+                toPorts:
+                  - ports:
+                      - port: "10443"
+                        protocol: TCP
+              - toEndpoints:
+                  - matchLabels:
+                      cnpg.io/cluster: mfp-connect-db
+                toPorts:
+                  - ports:
+                      - port: "5432"
+                        protocol: TCP
