@@ -42,10 +42,10 @@ spec:
           app:
             image:
               # 7932001, 0.104.0: carpenike/mcp#260, the linking server.
-              # Digest from image workflow run 51478446441. Bumped by hand,
+              # Digest from image workflow run 51515246409. Bumped by hand,
               # apart from homelab-mcp's pin; Renovate does not follow it.
               repository: ghcr.io/carpenike/homelab-mcp
-              tag: sha-7932001358dc3679fafea3575d8b35e04a8df2f4@sha256:8210459bed611068bc6a9eda2e072fea81bc562b349b5c42c8b16536de727980
+              tag: sha-cf3c41e60aedfbf19e29e0f9e6ffa39a97313c79@sha256:2e68aded3fbb911a1209776d18c954b41697d854cd8e7b866a5f878e85e54e44
             env:
               HOMELAB_MCP_PUBLIC_BASE_URL: https://mfp.${SECRET_DOMAIN}
               HOMELAB_MCP_BIND_ADDRESS: 0.0.0.0
@@ -136,6 +136,9 @@ spec:
                 app.kubernetes.io/name: mfp-connect
             ingress:
               - fromEndpoints:
+                  - matchLabels:
+                      k8s:io.kubernetes.pod.namespace: network
+                      gateway.envoyproxy.io/owning-gateway-name: envoy-external
                   - matchLabels:
                       k8s:io.kubernetes.pod.namespace: network
                       gateway.envoyproxy.io/owning-gateway-name: envoy-internal
