@@ -90,7 +90,7 @@ spec:
             image: &esphome
               repository: ghcr.io/esphome/esphome
               # renovate: datasource=docker depName=ghcr.io/esphome/esphome
-              tag: 2026.11.3@sha256:8a5dce607bbb74329710d272a093a77f4259cd5c57a072e59241f1239454f58f
+              tag: 2026.12.2@sha256:fdb7390acb8882e11648b96b1fb40c0dff3955ae49ff3c589e111bec717ca122
             args:
               - dashboard
               - /config
