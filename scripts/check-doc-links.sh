@@ -29,6 +29,7 @@ docs/OPENPROJECT.md
 docs/EMAIL.md
 docs/ICLOUD.md
 docs/MEALS.md
+docs/MFP-CONNECT.md
 docs/RECON.md
 docs/services/openproject.md
 docs/deploying/kubernetes.md
