@@ -62,9 +62,9 @@ spec:
               HOMELAB_MCP_MFP_CONNECT_ENABLED: "true"
               # A Pocket ID group used for nothing else.
               HOMELAB_MCP_MFP_CONNECT_GROUP: mfp-connect
-              # Public: Chrome derives it from the extension's public key
-              # (carpenike/mcp mfp-connect-extension/build.py prints it).
-              HOMELAB_MCP_MFP_CONNECT_EXTENSION_ID: ajifmmmdapfleobjfkkffhdbaambgbnk
+              # Public: the Chrome Web Store item id, which an unpacked copy
+              # shares (carpenike/mcp docs/MFP-CONNECT.md).
+              HOMELAB_MCP_MFP_CONNECT_EXTENSION_ID: ammdeabooebdahlaihjoplgpbmcaghlo
               HOMELAB_MCP_VIEWS: >-
                 [{"path": "/mcp", "name": "MyFitnessPal", "tools": "all",
                 "read_scope": "mfp-read", "write_scope": "mfp-write",

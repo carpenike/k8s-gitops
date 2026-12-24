@@ -90,9 +90,12 @@ only the session cookies the extension sends.
   group check. Limit each public app that signs people up by itself to a Pocket
   ID group first, then give the new account only the `mfp-connect` group.
 - The extension is not in the Chrome Web Store yet. Until it is, the page says
-  to add the copy they were given. Once Google approves the listing, set
-  `HOMELAB_MCP_MFP_CONNECT_EXTENSION_ID` to the Store's id and
-  `HOMELAB_MCP_MFP_CONNECT_EXTENSION_IN_STORE` to `"true"` in the same change.
+  to add the copy they were given. The server already uses the Store's id, so
+  once Google approves the listing, set
+  `HOMELAB_MCP_MFP_CONNECT_EXTENSION_IN_STORE` to `"true"`.
+- Cloudflare challenges some automated clients on this name (seen on
+  2026-12-24 with a Python client). Claude's servers may be one of them when
+  someone adds the connector, so the name needs an exception there.
 - Checked on 2026-12-24: the home test above, and a security review of the
   server. The review led to trusting only the pod network for
   `X-Forwarded-For`, so a caller can't get around the rate limits.
