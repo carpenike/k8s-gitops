@@ -7,9 +7,10 @@
 # In: 6052 from envoy-internal (people, after the Pocket ID login and the
 # `automation` group check in httproute.yaml) and from Forge through the
 # esphome-forge LoadBalancer (seen as world, or as a node when the
-# LoadBalancer path SNATs), for the fleet collector's /devices.
+# LoadBalancer path SNATs), for the fleet collector's /devices. 9102 (the
+# git-sync sidecar's metrics) from Prometheus.
 # Out: DNS, and `world`: PlatformIO, the ESP-IDF and Arduino toolchains,
-# PyPI and GitHub for builds and external_components, and the devices
+# PyPI and GitHub for builds, external_components and git-sync, and the devices
 # themselves when they are reached by routed unicast. No other pod.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
@@ -40,6 +41,14 @@ spec:
       toPorts:
         - ports:
             - port: "6052"
+              protocol: TCP
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: observability
+            app.kubernetes.io/name: prometheus
+      toPorts:
+        - ports:
+            - port: "9102"
               protocol: TCP
   egress:
     - toEndpoints:

@@ -10,3 +10,11 @@ resources:
   - ./service-forge.yaml
   - ./ciliumnetworkpolicy.yaml
   - ./prometheusrule.yaml
+configMapGenerator:
+  - name: esphome-git-sync
+    files:
+      - ./git-sync/sync.py
+      - ./git-sync/known_hosts
+      - ./git-sync/passwd
+generatorOptions:
+  disableNameSuffixHash: true
