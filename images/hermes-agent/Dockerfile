@@ -20,7 +20,7 @@
 # taken yet: docs/apps/hermes-memory.md) and hindsight-client by
 # hindsight/requirements.txt (hashes).
 
-ARG HERMES_AGENT_IMAGE=docker.io/nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b
+ARG HERMES_AGENT_IMAGE=docker.io/nousresearch/hermes-agent:v1.0.8@sha256:9e2becbb852d515be0261ae813bffbfc5bd0389446e90e7518f93b4d58be90a0
 
 # Pure-Python wheels for Hermes' venv, built against the same Python (3.14.9).
 FROM docker.io/library/python:3.14.9-slim@sha256:35caba83af2fe6da9a5d922f9b0156f21d1246a48278c58a08bd253303ba42e8 AS hindsight-client
