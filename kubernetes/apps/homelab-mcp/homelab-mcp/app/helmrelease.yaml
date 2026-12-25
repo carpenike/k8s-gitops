@@ -148,6 +148,11 @@ spec:
               # f311913, 0.103.2: carpenike/mcp#259, scheduled reports accept the
               # materialized policy path. Digest from image workflow run
               # 51427184094.
+              # 8b2f015, 0.107.0: carpenike/mcp#264, the esphome_* tools and the
+              # homelab-esphome-guard command. Also carries #260 to #263, the
+              # MFP linking page, which only the mfp-connect app turns on; this
+              # server gets one empty database column. Digest from image
+              # workflow run 51738442822.
               # 7988b02: carpenike/mcp#235, read-only finances_watch (fees,
               # rising bills, unusual purchases), loaded by "finances_watch" in
               # HOMELAB_MCP_TOOL_CATEGORIES. Digest from the image workflow run
@@ -328,7 +333,7 @@ spec:
               # follows a floating tag and this pins the immutable sha- one,
               # so it is bumped by hand on every release.
               repository: ghcr.io/carpenike/homelab-mcp
-              tag: sha-f311913d68e5dffdbb58618c60f1a6cb7a846353@sha256:e5a638aad5c20ccb935620c5ea07201b495effdc1a02b8b2f1b08de0406e56d9
+              tag: sha-8b2f01505a3ec865c60ab5cfa8ef07b48da9af67@sha256:cbf7491f0ef236f78aaed05b0e31c4287bba49ab9176d021c8941e8589bc8e5d
             command:
               - /bin/sh
               - -c
@@ -437,7 +442,7 @@ spec:
               # (default /mcp/full): module code runs inside Home Assistant, so
               # never add an unattended agent's view. Off switch: remove it here.
               HOMELAB_MCP_TOOL_CATEGORIES: >-
-                ["mfp", "cooklang", "ha", "ha_updates", "grocy", "paperless", "arcraiders",
+                ["mfp", "cooklang", "ha", "ha_updates", "esphome", "grocy", "paperless", "arcraiders",
                 "gatus", "fidelity", "finances", "finances_docs", "finances_loans",
                 "finances_policy", "finances_sentinel", "finances_ui", "money", "school",
                 "school_today",
@@ -561,6 +566,11 @@ spec:
               # Gatus' read API; status. lets /api/v1/endpoints through without
               # the admin login (nix-config gatus.nix).
               HOMELAB_MCP_GATUS_BASE_URL: https://status.${SECRET_DOMAIN}
+              # esphome_* (carpenike/mcp#264): the esphome-guard pod below, never
+              # the ESPHome dashboard, whose port has no login and can flash
+              # every device. The tools answer on /mcp and /mcp/full, config
+              # checks and test builds on /mcp/full only (code defaults).
+              HOMELAB_MCP_ESPHOME_GUARD_URL: http://homelab-mcp-esphome-guard.homelab-mcp.svc.cluster.local:9310
               # signal_send (category messaging) through the signal-api container
               # in this pod, on loopback only (Ryan, 2026-11-13).
               HOMELAB_MCP_SIGNAL_BASE_URL: http://127.0.0.1:8080
@@ -1195,14 +1205,14 @@ spec:
           actual:
             image:
               # Built by carpenike/mcp .github/workflows/image.yml from main
-              # (f311913, carpenike/mcp#259; the sidecar is unchanged since
+              # (8b2f015, carpenike/mcp#264; the sidecar is unchanged since
               # 5a59878, carpenike/mcp#255: Actual client 26.12.0 on Node 24).
               # The server on Forge is 26.12.0 (nix-config#1573) and must never be
               # older than this client: the sidecar refuses to start if it is.
               # Moves with the app image above. Digest from the image workflow run
-              # 51427184094 push log.
+              # 51738442822 push log.
               repository: ghcr.io/carpenike/homelab-mcp-actual-sidecar
-              tag: sha-f311913d68e5dffdbb58618c60f1a6cb7a846353@sha256:36db3aa26c607d0760debf6540bd38c18e8f8d076923b956ba45776070efa2d8
+              tag: sha-8b2f01505a3ec865c60ab5cfa8ef07b48da9af67@sha256:7a68f8227292ba4eae89ab9238e6d44eb93202dcc19e041e7156e823fb7ffcbe
             env:
               SIDECAR_HOST: 127.0.0.1
               SIDECAR_PORT: "9210"
@@ -1602,10 +1612,53 @@ spec:
                 memory: 64Mi
               limits:
                 memory: 256Mi
+      # homelab-esphome-guard (carpenike/mcp#264, src/homelab_mcp/esphome_guard.py)
+      # is the only pod here that may connect to the ESPHome dashboard. It can
+      # list devices, check a config, compile without installing and read
+      # logs, and masks secrets before it answers. No secrets, no
+      # service-account token, no volume. One replica: it keeps test builds
+      # one at a time in memory.
+      esphome-guard:
+        replicas: 1
+        strategy: Recreate
+        pod:
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+        containers:
+          app:
+            image: *mcpImage
+            command:
+              - homelab-esphome-guard
+            env:
+              ESPHOME_GUARD_PORT: "9310"
+              ESPHOME_GUARD_DASHBOARD_URL: http://esphome.home-automation.svc.cluster.local:6052
+            probes:
+              liveness: &guardProbe
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /healthz
+                    port: 9310
+                  periodSeconds: 30
+                  timeoutSeconds: 3
+              readiness: *guardProbe
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop:
+                  - ALL
+            resources:
+              requests:
+                cpu: 5m
+                memory: 64Mi
+              limits:
+                memory: 256Mi
     # No fsGroup: the init container sets owner and mode instead (see there).
     defaultPodOptions:
       # The homelab-mcp package on ghcr is private (2026-11-29), so every pod
-      # here (worker, web, feed-proxy) pulls with this credential
+      # here (worker, web, feed-proxy, esphome-guard) pulls with this credential
       # (externalsecret-ghcr.yaml, item ghcr-pull).
       imagePullSecrets:
         - name: ghcr-pull
@@ -1680,6 +1733,12 @@ spec:
         ports:
           http:
             port: 9300
+      esphome-guard:
+        controller: esphome-guard
+        forceRename: homelab-mcp-esphome-guard
+        ports:
+          http:
+            port: 9310
     # The job label is the Service name (app.kubernetes.io/service). The
     # chart's default, app.kubernetes.io/name, is homelab-mcp on both
     # Services, which would put the worker's series under job="homelab-mcp"
@@ -2248,6 +2307,15 @@ spec:
                   - ports:
                       - port: "9300"
                         protocol: TCP
+              # esphome_*: the guard, never the ESPHome dashboard itself.
+              - toEndpoints:
+                  - matchLabels:
+                      app.kubernetes.io/name: homelab-mcp
+                      app.kubernetes.io/controller: esphome-guard
+                toPorts:
+                  - ports:
+                      - port: "9310"
+                        protocol: TCP
               - toEndpoints:
                   - matchLabels:
                       k8s:io.kubernetes.pod.namespace: openproject
@@ -2318,6 +2386,46 @@ spec:
               matchLabels:
                 app.kubernetes.io/name: homelab-mcp
                 app.kubernetes.io/controller: web
+      # esphome-guard: in from the web pods only (esphome_* runs there), out to
+      # DNS and the ESPHome dashboard only. The matching ingress rule is in
+      # home-automation/esphome.
+      esphome-guard-policy:
+        forceRename: homelab-mcp-esphome-guard
+        manifest:
+          apiVersion: cilium.io/v2
+          kind: CiliumNetworkPolicy
+          spec:
+            endpointSelector:
+              matchLabels:
+                app.kubernetes.io/name: homelab-mcp
+                app.kubernetes.io/controller: esphome-guard
+            ingress:
+              - fromEndpoints:
+                  - matchLabels:
+                      app.kubernetes.io/name: homelab-mcp
+                      app.kubernetes.io/controller: web
+                toPorts:
+                  - ports:
+                      - port: "9310"
+                        protocol: TCP
+            egress:
+              - toEndpoints:
+                  - matchLabels:
+                      k8s:io.kubernetes.pod.namespace: kube-system
+                      k8s:k8s-app: kube-dns
+                toPorts:
+                  - ports:
+                      - port: "53"
+                        protocol: ANY
+              - toEndpoints:
+                  - matchLabels:
+                      k8s:io.kubernetes.pod.namespace: home-automation
+                      app.kubernetes.io/name: esphome
+                      app.kubernetes.io/controller: esphome
+                toPorts:
+                  - ports:
+                      - port: "6052"
+                        protocol: TCP
       # feed-proxy: in from the homelab-mcp pods (worker and web) only, on 9300. Out: DNS, and
       # 443 to public IPv4 only. The except list is every private, shared,
       # loopback, link-local and reserved range, which covers the node LAN,

@@ -571,6 +571,26 @@ again and admitting envoy on the worker's 9200.
 Still per pod, so two replicas allow twice as much: the dynamic client
 registration rate limit (`HOMELAB_MCP_OAUTH_REGISTER_RATE_LIMIT_MAX`).
 
+## ESPHome
+
+The `esphome_*` tools (carpenike/mcp#264, `docs/ESPHOME.md` there) list the
+ESPHome devices, read a device's live log, check a config and compile a test
+build. They can't install firmware or change a file.
+
+The ESPHome dashboard has no login on its port: the Pocket ID check is on the
+web route, so a connection from inside the cluster skips it, and a connected
+client can flash every device and read `secrets.yaml`. The `esphome-guard`
+controller holds that connection instead of the server (Ryan, 2026-12-25). It
+is a pod from the same image with no secrets and no service-account token.
+Only the web pods may call it, on 9310, and it reaches only DNS and the
+dashboard on 6052. ESPHome's policy admits that pod and no other from this
+namespace.
+
+Config checks and test builds run code from the device files, so they answer
+on `/mcp/full` only. The device list, logs and build results also answer on
+`/mcp`. To turn it all off, remove `esphome` from
+`HOMELAB_MCP_TOOL_CATEGORIES`.
+
 ## iCloud
 
 The `icloud_*` tools (carpenike/mcp 0.72.0, `docs/ICLOUD.md` there) read

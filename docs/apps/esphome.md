@@ -83,6 +83,9 @@ Forge. A build is the only thing that uses the limit.
 - LoadBalancer `esphome-forge` at `10.45.10.34:6052` admits only Forge
   (`10.20.0.30`), for the fleet collector. nix-config points the collector
   there when the service is off on Forge.
+- homelab-mcp's `esphome-guard` pod may connect to 6052, for the `esphome_*`
+  tools ([homelab-mcp.md](homelab-mcp.md#esphome)). It can't install firmware
+  or change a file.
 - Egress is DNS and `world` (internet downloads, routed devices).
 
 ## 1Password
