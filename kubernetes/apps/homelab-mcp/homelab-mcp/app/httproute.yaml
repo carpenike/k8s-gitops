@@ -50,8 +50,9 @@ spec:
       name: homelab-mcp
 ---
 # Uploads from the Floor Scan iPhone app to scan-inbox. envoy-internal only
-# (home network or VPN), and only POST /scans: the port that lists and returns
-# scans has no route. Labelled public because the phone sends its own bearer
+# (home network or VPN), and only POST /scans and GET /requests, the open
+# requests the app highlights: the port that lists and returns scans has no
+# route. Labelled public because the phone sends its own bearer
 # token, which scan-inbox checks, and can't do the gateway login.
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
@@ -72,6 +73,10 @@ spec:
           path:
             type: Exact
             value: /scans
+        - method: GET
+          path:
+            type: Exact
+            value: /requests
       # As long as the service itself allows for an upload.
       timeouts:
         request: 130s
