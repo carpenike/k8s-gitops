@@ -65,6 +65,7 @@ spec:
               # Public: the Chrome Web Store item id, which an unpacked copy
               # shares (carpenike/mcp docs/MFP-CONNECT.md).
               HOMELAB_MCP_MFP_CONNECT_EXTENSION_ID: ammdeabooebdahlaihjoplgpbmcaghlo
+              HOMELAB_MCP_MFP_CONNECT_EXTENSION_IN_STORE: "true"
               HOMELAB_MCP_VIEWS: >-
                 [{"path": "/mcp", "name": "MyFitnessPal", "tools": "all",
                 "read_scope": "mfp-read", "write_scope": "mfp-write",

@@ -89,13 +89,13 @@ only the session cookies the extension sends.
 - Every invited person gets a Pocket ID account, and the gateway login has no
   group check. Limit each public app that signs people up by itself to a Pocket
   ID group first, then give the new account only the `mfp-connect` group.
-- The extension is not in the Chrome Web Store yet. Until it is, the page says
-  to add the copy they were given. The server already uses the Store's id, so
-  once Google approves the listing, set
-  `HOMELAB_MCP_MFP_CONNECT_EXTENSION_IN_STORE` to `"true"`.
-- Cloudflare challenges some automated clients on this name (seen on
-  2026-12-24 with a Python client). Claude's servers may be one of them when
-  someone adds the connector, so the name needs an exception there.
+- The extension is in the Chrome Web Store, and the page's **Add to Chrome**
+  button opens the listing. If the listing is ever taken down, set
+  `HOMELAB_MCP_MFP_CONNECT_EXTENSION_IN_STORE` to `"false"`: the page then
+  says to add a copy they were given.
+- Cloudflare's bot challenge blocked some automated clients on this name, so
+  it is on the zone's exception rule with the other MCP names (checked on
+  2026-12-24 with a Python client).
 - Checked on 2026-12-24: the home test above, and a security review of the
   server. The review led to trusting only the pod network for
   `X-Forwarded-For`, so a caller can't get around the rate limits.
