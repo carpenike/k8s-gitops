@@ -34,7 +34,7 @@ spec:
             image:
               repository: ghcr.io/matrix-construct/tuwunel
               # renovate: datasource=docker depName=ghcr.io/matrix-construct/tuwunel
-              tag: v2.1.0@sha256:d63ce59869f341c09ee89e3a4e355147b18488f9293cc78bc9ab14ff2036f2b5
+              tag: v2.1.1@sha256:9f6c4e472b63fb0be4c81ad346c32cd596adc9a4370e7b455a7d4c481d869c42
             env:
               TUWUNEL_CONFIG: /etc/tuwunel/tuwunel.toml
             probes:
