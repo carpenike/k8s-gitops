@@ -156,7 +156,7 @@ spec:
             image:
               repository: docker.io/alpine/socat
               # renovate: datasource=docker depName=docker.io/alpine/socat
-              tag: 1.8.1.3@sha256:0e7fa20211dba39c1759e602901c4b0121a17ab626cdce7f2c001ad73a5f6771
+              tag: 1.8.1.3@sha256:c20bdf9720e300a0bf4995b28f795e45ff76ad1ad154a659e8e5f4e8e91e9ef6
             args:
               - TCP-LISTEN:1883,bind=127.0.0.1,fork,reuseaddr
               - TCP:emqx.home-automation.svc.cluster.local:1883
