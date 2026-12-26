@@ -1,0 +1,35 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/monitoring.coreos.com/prometheusrule_v1.json
+# Music Assistant has no /metrics. This is kube-state-metrics: the
+# Deployment is meant to run and no pod is ready. It also fires when
+# managed-settings refuses an empty volume (docs/apps/music-assistant.md).
+# Forge's equivalents were music-assistant-service-down and
+# bgutil-pot-service-down.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: music-assistant
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: music-assistant
+      rules:
+        - alert: MusicAssistantDown
+          expr: |
+            kube_deployment_status_replicas_available{namespace="home-automation",deployment="music-assistant"} == 0
+            unless on()
+            (
+              kube_deployment_spec_replicas{namespace="home-automation",deployment="music-assistant"} == 0
+            )
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: Music Assistant has no ready pod
+            description: >-
+              The music-assistant Deployment is supposed to run and has had
+              no ready pod for 15 minutes. Home Assistant's Music Assistant
+              players and music.<domain> are down until it is back. If the
+              pod is in Init:CrashLoopBackOff, managed-settings found no
+              settings.json (docs/apps/music-assistant.md).

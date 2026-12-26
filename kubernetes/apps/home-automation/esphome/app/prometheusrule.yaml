@@ -1,0 +1,73 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/monitoring.coreos.com/prometheusrule_v1.json
+# ESPHome has no /metrics. This is kube-state-metrics: the Deployment is
+# meant to run and no pod is ready. Forge's equivalent was
+# esphome-service-down on podman-esphome. Device health stays with Forge's
+# esphome-fleet-metrics collector and its Gatus checks.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: esphome
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: esphome
+      rules:
+        - alert: ESPHomeDown
+          expr: |
+            kube_deployment_status_replicas_available{namespace="home-automation",deployment="esphome"} == 0
+            unless on()
+            (
+              kube_deployment_spec_replicas{namespace="home-automation",deployment="esphome"} == 0
+            )
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: ESPHome dashboard has no ready pod
+            description: >-
+              The esphome Deployment is supposed to run and has had no ready
+              pod for 15 minutes. Device YAML edits and OTA builds at
+              esphome.<domain> are unavailable, and Forge's fleet collector
+              cannot read /devices. Devices keep talking to Home Assistant
+              over the native API (docs/apps/esphome.md).
+        - alert: ESPHomeGitSyncConflict
+          expr: esphome_git_sync_conflict{namespace="home-automation"} == 1
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: ESPHome and GitHub changed the same lines
+            description: >-
+              The dashboard and carpenike/esphome-config both changed the same
+              lines, so the sync stopped and left both sides as they are. The
+              esphome pod's git-sync log names the files. Make the text match
+              on both sides, or merge by hand (docs/apps/esphome.md, "Sync
+              with GitHub").
+        - alert: ESPHomeGitSyncStalled
+          expr: |
+            time() - esphome_git_sync_last_success_timestamp_seconds{namespace="home-automation"} > 3600
+            and esphome_git_sync_conflict{namespace="home-automation"} == 0
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: ESPHome has not synced with GitHub for an hour
+            description: >-
+              Dashboard edits are not reaching carpenike/esphome-config and
+              merged changes are not reaching the dashboard. Read the
+              git-sync container's log in the esphome pod
+              (docs/apps/esphome.md).
+        - alert: ESPHomeConfigUncommitted
+          expr: esphome_git_sync_uncommitted_files{namespace="home-automation"} > 0
+          for: 6h
+          labels:
+            severity: warning
+          annotations:
+            summary: ESPHome has config changes that are not in git
+            description: >-
+              Files in /config have been changed for 6 hours without a commit,
+              so GitHub does not have them. The dashboard commits the YAML it
+              edits; commit anything else by hand in the esphome pod
+              (docs/apps/esphome.md).

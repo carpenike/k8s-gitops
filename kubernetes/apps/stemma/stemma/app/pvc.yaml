@@ -1,0 +1,18 @@
+---
+# yaml-language-server: $schema=https://kubernetesjsonschema.dev/v1.18.0-standalone-strict/persistentvolumeclaim-v1.json
+# The intake folder (Stemma's spec, section 8): Herald's GEDCOM and file
+# bundles, copied in by hand until the intake sync exists. Only the worker
+# mounts it. Nothing permanent lives here: imports copy every file into the
+# originals bucket and every fact into postgres17. CephFS, so a later sync job
+# can share it with the worker.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: stemma-intake
+spec:
+  accessModes:
+    - ReadWriteMany
+  storageClassName: ceph-filesystem
+  resources:
+    requests:
+      storage: 20Gi

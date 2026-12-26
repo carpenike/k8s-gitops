@@ -1,0 +1,17 @@
+---
+# Lets pocket-id-exempt (namespace network) select the scrypted HTTPRoute,
+# which is labelled gateway.holthome.net/auth: app. See
+# docs/platform/gateway-auth.md.
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata:
+  name: scrypted-gateway-auth
+spec:
+  from:
+    - group: gateway.envoyproxy.io
+      kind: SecurityPolicy
+      namespace: network
+  to:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: scrypted

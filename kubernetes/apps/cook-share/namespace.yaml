@@ -1,0 +1,14 @@
+---
+# cook-share (carpenike/mcp cook-share/): public, read-only pages for single
+# Cooklang recipes Ryan chose to share, at recipes.${SECRET_DOMAIN}/s/<token>.
+# Its own namespace, away from cooklang, so the public reader can never
+# reach the recipe server. Every container runs as non-root with no
+# capabilities, so restricted fits. See docs/apps/cook-share.md.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: cook-share
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted

@@ -1,0 +1,97 @@
+---
+# Internal only, as on Forge (Caddy vhost, no Cloudflare tunnel). The name
+# esphome.${SECRET_DOMAIN} is still Forge's router record when this merges,
+# so the route takes no traffic by itself; the cutover points the name here
+# (docs/apps/esphome.md).
+#
+# No gateway.holthome.net/auth label: SecurityPolicy esphome below targets
+# this route and replaces the gateway's pocket-id policy (mergeType unset),
+# so a person still signs in once. The dashboard has no login of its own.
+#
+# Builds, logs and the editor run over websockets that stay open for the
+# length of a compile, so the timeouts are off, as for Home Assistant.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: esphome
+spec:
+  hostnames:
+    - esphome.${SECRET_DOMAIN}
+  parentRefs:
+    - name: envoy-internal
+      namespace: network
+  rules:
+    - name: app
+      timeouts:
+        request: 0s
+        backendRequest: 0s
+      backendRefs:
+        - name: esphome
+          port: 6052
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/gateway.envoyproxy.io/securitypolicy_v1alpha1.json
+# Forge's Caddy put ESPHome behind caddy-security policy `lan-only`, which
+# admits only role `automation`, mapped from Pocket ID claim groups =
+# automation (hosts/forge/services/esphome.nix and pocketid.nix in
+# carpenike/nix-config). The gateway's own policy admits any Pocket ID
+# account, and this dashboard can flash firmware to every device in the
+# house, so the group check comes along. Same shape as grocy's policy:
+#
+#   1. oidc: the same Pocket ID client and scopes as network/pocket-id, from
+#      Secret esphome-oidc. The ID token is forwarded upstream in
+#      X-ESPHome-Id-Token. Cookies have their own names (EG_ESPHOME_*).
+#   2. jwt: verifies that token against Pocket ID's JWKS and issuer (the JWT
+#      filter runs after the OAuth2 filter in Envoy Gateway 1.9.3).
+#   3. authorization: only a token whose `groups` claim holds `automation`.
+#
+# The callback https://esphome.<domain>/oauth2/callback is covered by the
+# envoy-gateway client's wildcard (docs/platform/gateway-auth.md).
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: esphome
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: esphome
+  oidc:
+    provider:
+      issuer: https://id.${SECRET_DOMAIN}
+    clientIDRef:
+      name: esphome-oidc
+    clientSecret:
+      name: esphome-oidc
+    scopes:
+      - openid
+      - profile
+      - email
+      - groups
+    cookieNames:
+      accessToken: EG_ESPHOME_ACCESS_TOKEN
+      idToken: EG_ESPHOME_ID_TOKEN
+    cookieConfig:
+      sameSite: Lax
+    forwardIDToken:
+      header: X-ESPHome-Id-Token
+  jwt:
+    providers:
+      - name: pocket-id
+        issuer: https://id.${SECRET_DOMAIN}
+        remoteJWKS:
+          uri: https://id.${SECRET_DOMAIN}/.well-known/jwks.json
+        extractFrom:
+          headers:
+            - name: X-ESPHome-Id-Token
+  authorization:
+    defaultAction: Deny
+    rules:
+      - name: automation-group
+        action: Allow
+        principal:
+          jwt:
+            provider: pocket-id
+            claims:
+              - name: groups
+                valueType: StringArray
+                values: ["automation"]

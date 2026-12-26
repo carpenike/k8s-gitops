@@ -1,0 +1,44 @@
+---
+# mfp.${SECRET_DOMAIN}: the linking page (/connect), the MCP endpoint (/mcp)
+# and this server's own OAuth endpoints. It signs people in with its own
+# Pocket ID client, so the route is native (docs/platform/gateway-auth.md).
+#
+# Public since Ryan approved it (2026-12-24, docs/apps/mfp-connect.md):
+# invited people and claude.ai reach it from outside. Also on envoy-internal,
+# so the home network goes to it directly instead of through Cloudflare.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: mfp-connect
+  labels:
+    gateway.holthome.net/auth: native
+spec:
+  hostnames:
+    - mfp.${SECRET_DOMAIN}
+  parentRefs:
+    - name: envoy-external
+      namespace: network
+    - name: envoy-internal
+      namespace: network
+  rules:
+    # Streamable HTTP holds a request open while a tool runs.
+    - timeouts:
+        request: 300s
+        backendRequest: 300s
+      backendRefs:
+        - name: mfp-connect
+          port: 9200
+---
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata:
+  name: mfp-connect-gateway-auth
+spec:
+  from:
+    - group: gateway.envoyproxy.io
+      kind: SecurityPolicy
+      namespace: network
+  to:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: mfp-connect

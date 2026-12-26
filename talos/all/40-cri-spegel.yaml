@@ -1,0 +1,14 @@
+---
+# Keep unpacked image layers so Spegel can serve blobs to other nodes.
+# Talos defaults to discard_unpacked_layers = true, which left Spegel
+# returning BLOB_UNKNOWN for unique layers and forced those pulls through
+# the upstream registry. Applying or updating this document regenerates
+# CRI config and restarts CRI; a node reboot is not required. Images
+# already unpacked before this is applied do not get their layers back
+# until they are pulled again.
+apiVersion: v1alpha1
+kind: CRICustomizationConfig
+name: spegel
+content: |
+  [plugins."io.containerd.cri.v1.images"]
+    discard_unpacked_layers = false

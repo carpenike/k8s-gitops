@@ -1,0 +1,23 @@
+---
+# Keep one server and one site pod through node drains (Talos upgrades).
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: eat-on-target
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: eat-on-target
+      app.kubernetes.io/controller: eat-on-target
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: eat-on-target-site
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: eat-on-target
+      app.kubernetes.io/controller: site
