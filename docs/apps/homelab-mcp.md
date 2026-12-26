@@ -68,6 +68,7 @@ a `toFQDNs` name.
 | `money` | postgres17 `homelab_finance` (`money_overview` only) |
 | `school`, `school_today` | postgres17 `schoolhouse` |
 | `amazon`, `costco`, `samsclub` | postgres17 `lading` |
+| `floorscan` | the `scan-inbox` pod's read port ([Floor Scan](#floor-scan)) |
 | `withings` | wbsapi.withings.net (token on the state volume) |
 | `vault` | the Obsidian vault on PVC `homelab-mcp-vault`, kept in step by the `obsidian-sync` container ([below](#obsidian-sync)) |
 | `replog` | `replog.replog.svc:8080`. Bearer `HOMELAB_MCP_REPLOG_TOKEN` |
@@ -341,6 +342,7 @@ Also:
 | `homelab-mcp-email` | `username`, `read_password`, `write_password` | none; Stalwart app passwords ([Email](#email)) |
 | `homelab-mcp-email-send` | `send_password` | none; only when sending is wanted ([Email](#email)) |
 | `homelab-mcp-icloud` | `username`, `password` | none; Apple app-specific password ([iCloud](#icloud)) |
+| `homelab-mcp-scan-inbox` | `upload_token`, `read_token` | none; generate two, 40 random letters and digits each ([Floor Scan](#floor-scan)) |
 
 `homelab-mcp-jobs` reuses `homelab-mcp` (`sidecar_token`,
 `finances_repo_token`, `finances_*` amounts), `homelab-finance/export_db_password`,
@@ -590,6 +592,36 @@ Config checks and test builds run code from the device files, so they answer
 on `/mcp/full` only. The device list, logs and build results also answer on
 `/mcp`. To turn it all off, remove `esphome` from
 `HOMELAB_MCP_TOOL_CATEGORIES`.
+
+## Floor Scan
+
+Ryan's Floor Scan iPhone app sends room scans to `scans.${SECRET_DOMAIN}`, and
+the `floorscan_*` tools read them (carpenike/mcp, `docs/FLOORSCAN.md` there).
+A scan is a floor plan of the house, so few things can reach one.
+
+The `scan-inbox` controller is a pod from the same image with its own volume
+and no egress. It has two ports, each with its own token:
+
+| Port | Reached from | Can |
+| --- | --- | --- |
+| 9320 | `envoy-internal`, `POST /scans` only (home network or VPN) | add a scan |
+| 9321 | the web pods; no route | list and return scans |
+
+The phone's token can't list, read, replace or delete a scan. The pod holds
+hashes of the tokens, not the tokens. The tools answer on `/mcp` and
+`/mcp/full` only, so no agent and no other person's connector sees a scan.
+
+Scans are deleted after 90 days. PVC `homelab-mcp-scans` is left out of the
+backups so that nothing keeps them longer.
+
+- **Set up:** create item `homelab-mcp-scan-inbox` in vault `k8s-secrets`
+  with `upload_token` and `read_token`, two different random values of 40
+  letters and digits. Then type `upload_token` into the app's settings.
+- **Lost phone:** change `upload_token`, then force-sync ExternalSecret
+  `homelab-mcp-scan-inbox` ([external-secrets.md](../platform/external-secrets.md)).
+  Reloader restarts the pod and the old token stops working.
+- **Turn it off:** remove `floorscan` from `HOMELAB_MCP_TOOL_CATEGORIES` for
+  the tools, and the `homelab-mcp-scan-inbox` HTTPRoute for uploads.
 
 ## iCloud
 
