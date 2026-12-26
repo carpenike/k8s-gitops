@@ -48,3 +48,49 @@ spec:
     - group: gateway.networking.k8s.io
       kind: HTTPRoute
       name: homelab-mcp
+---
+# Uploads from the Floor Scan iPhone app to scan-inbox. envoy-internal only
+# (home network or VPN), and only POST /scans: the port that lists and returns
+# scans has no route. Labelled public because the phone sends its own bearer
+# token, which scan-inbox checks, and can't do the gateway login.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: homelab-mcp-scan-inbox
+  labels:
+    gateway.holthome.net/auth: public
+spec:
+  hostnames:
+    - scans.${SECRET_DOMAIN}
+  parentRefs:
+    - name: envoy-internal
+      namespace: network
+      sectionName: https
+  rules:
+    - matches:
+        - method: POST
+          path:
+            type: Exact
+            value: /scans
+      # As long as the service itself allows for an upload.
+      timeouts:
+        request: 130s
+        backendRequest: 130s
+      backendRefs:
+        - name: homelab-mcp-scan-inbox
+          port: 9320
+---
+# Lets pocket-id-exempt select the route (docs/platform/gateway-auth.md, "Opt out").
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata:
+  name: homelab-mcp-scan-inbox-gateway-auth
+spec:
+  from:
+    - group: gateway.envoyproxy.io
+      kind: SecurityPolicy
+      namespace: network
+  to:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: homelab-mcp-scan-inbox

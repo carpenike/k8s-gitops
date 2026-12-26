@@ -29,6 +29,7 @@ docs/OPENPROJECT.md
 docs/EMAIL.md
 docs/ICLOUD.md
 docs/ESPHOME.md
+docs/FLOORSCAN.md
 docs/MEALS.md
 docs/MFP-CONNECT.md
 docs/RECON.md

@@ -52,3 +52,19 @@ spec:
   resources:
     requests:
       storage: 25Gi
+---
+# yaml-language-server: $schema=https://kubernetesjsonschema.dev/v1.18.0-standalone-strict/persistentvolumeclaim-v1.json
+# Room scans from the Floor Scan app (scan-inbox): floor plans of the house,
+# deleted after 90 days. Not in ../backup on purpose: the phone keeps the
+# originals, and a backup would outlive the 90 days. The service stops at 1 GB.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: homelab-mcp-scans
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: ceph-block
+  resources:
+    requests:
+      storage: 2Gi

@@ -442,7 +442,7 @@ spec:
               # (default /mcp/full): module code runs inside Home Assistant, so
               # never add an unattended agent's view. Off switch: remove it here.
               HOMELAB_MCP_TOOL_CATEGORIES: >-
-                ["mfp", "cooklang", "ha", "ha_updates", "esphome", "grocy", "paperless", "arcraiders",
+                ["mfp", "cooklang", "ha", "ha_updates", "esphome", "floorscan", "grocy", "paperless", "arcraiders",
                 "gatus", "fidelity", "finances", "finances_docs", "finances_loans",
                 "finances_policy", "finances_sentinel", "finances_ui", "money", "school",
                 "school_today",
@@ -571,6 +571,9 @@ spec:
               # every device. The tools answer on /mcp and /mcp/full, config
               # checks and test builds on /mcp/full only (code defaults).
               HOMELAB_MCP_ESPHOME_GUARD_URL: http://homelab-mcp-esphome-guard.homelab-mcp.svc.cluster.local:9310
+              # floorscan_*: the scan-inbox pod's read port. Views stay at the
+              # code default, /mcp and /mcp/full; never add an agent's view.
+              HOMELAB_MCP_SCAN_INBOX_URL: http://homelab-mcp-scan-inbox.homelab-mcp.svc.cluster.local:9321
               # signal_send (category messaging) through the signal-api container
               # in this pod, on loopback only (Ryan, 2026-11-13).
               HOMELAB_MCP_SIGNAL_BASE_URL: http://127.0.0.1:8080
@@ -1159,6 +1162,12 @@ spec:
               - secretRef:
                   name: homelab-mcp-icloud
                   optional: true
+              # HOMELAB_MCP_SCAN_INBOX_TOKEN (homelab-mcp-scan-reader), the
+              # read token for scan-inbox. Optional: until the item exists
+              # floorscan_* answers floorscan_not_configured.
+              - secretRef:
+                  name: homelab-mcp-scan-reader
+                  optional: true
             probes:
               liveness: &probe
                 enabled: true
@@ -1655,11 +1664,75 @@ spec:
                 memory: 64Mi
               limits:
                 memory: 256Mi
+      # homelab-scan-inbox (src/homelab_mcp/scan_inbox.py in carpenike/mcp)
+      # takes room scans from Ryan's Floor Scan iPhone app and keeps them for
+      # the floorscan_* tools. The scans are floor plans of the house, so it
+      # is its own pod with its own volume. Uploads come in on 9320 from
+      # envoy-internal (httproute.yaml), reads on 9321 from the web pods, and
+      # each port takes only its own token. It holds hashes of the tokens, not
+      # the tokens, and has no egress. One replica: the volume is
+      # ReadWriteOnce.
+      scan-inbox:
+        replicas: 1
+        strategy: Recreate
+        annotations:
+          reloader.stakater.com/auto: "true"
+        pod:
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          # Replaces the default below, to add fsGroup for the volume.
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            fsGroup: 65532
+            fsGroupChangePolicy: OnRootMismatch
+            seccompProfile:
+              type: RuntimeDefault
+        containers:
+          app:
+            image: *mcpImage
+            command:
+              - homelab-scan-inbox
+            env:
+              SCAN_INBOX_DIR: /scans
+              SCAN_INBOX_UPLOAD_PORT: "9320"
+              SCAN_INBOX_READ_PORT: "9321"
+            envFrom:
+              # SCAN_INBOX_UPLOAD_TOKEN_SHA256 and _READ_TOKEN_SHA256.
+              # Optional: until the 1Password item exists the pod runs and
+              # refuses every request, so it can't hold up the release.
+              - secretRef:
+                  name: homelab-mcp-scan-inbox
+                  optional: true
+            probes:
+              liveness: &inboxProbe
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /healthz
+                    port: 9321
+                  periodSeconds: 30
+                  timeoutSeconds: 3
+              readiness: *inboxProbe
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop:
+                  - ALL
+            resources:
+              requests:
+                cpu: 5m
+                memory: 64Mi
+              limits:
+                memory: 512Mi
     # No fsGroup: the init container sets owner and mode instead (see there).
     defaultPodOptions:
       # The homelab-mcp package on ghcr is private (2026-11-29), so every pod
-      # here (worker, web, feed-proxy, esphome-guard) pulls with this credential
-      # (externalsecret-ghcr.yaml, item ghcr-pull).
+      # here (worker, web, feed-proxy, esphome-guard, scan-inbox) pulls with
+      # this credential (externalsecret-ghcr.yaml, item ghcr-pull).
       imagePullSecrets:
         - name: ghcr-pull
       securityContext:
@@ -1739,6 +1812,14 @@ spec:
         ports:
           http:
             port: 9310
+      scan-inbox:
+        controller: scan-inbox
+        forceRename: homelab-mcp-scan-inbox
+        ports:
+          upload:
+            port: 9320
+          read:
+            port: 9321
     # The job label is the Service name (app.kubernetes.io/service). The
     # chart's default, app.kubernetes.io/name, is homelab-mcp on both
     # Services, which would put the worker's series under job="homelab-mcp"
@@ -1956,6 +2037,12 @@ spec:
       # run.sh and the pinned package files (app/kustomization.yaml generates
       # this ConfigMap without a hash suffix; reloader restarts the pod when
       # it changes, so a Renovate lockfile bump installs the new client).
+      scans:
+        existingClaim: homelab-mcp-scans
+        advancedMounts:
+          scan-inbox:
+            app:
+              - path: /scans
       obsidian-sync:
         type: configMap
         name: homelab-mcp-obsidian-sync
@@ -2316,6 +2403,15 @@ spec:
                   - ports:
                       - port: "9310"
                         protocol: TCP
+              # floorscan_*: scan-inbox's read port only, not its upload port.
+              - toEndpoints:
+                  - matchLabels:
+                      app.kubernetes.io/name: homelab-mcp
+                      app.kubernetes.io/controller: scan-inbox
+                toPorts:
+                  - ports:
+                      - port: "9321"
+                        protocol: TCP
               - toEndpoints:
                   - matchLabels:
                       k8s:io.kubernetes.pod.namespace: openproject
@@ -2425,6 +2521,35 @@ spec:
                 toPorts:
                   - ports:
                       - port: "6052"
+                        protocol: TCP
+      # scan-inbox: uploads in from envoy-internal only, reads in from the web
+      # pods only, and nothing out (default-deny, no egress rule here).
+      scan-inbox-policy:
+        forceRename: homelab-mcp-scan-inbox
+        manifest:
+          apiVersion: cilium.io/v2
+          kind: CiliumNetworkPolicy
+          spec:
+            endpointSelector:
+              matchLabels:
+                app.kubernetes.io/name: homelab-mcp
+                app.kubernetes.io/controller: scan-inbox
+            ingress:
+              - fromEndpoints:
+                  - matchLabels:
+                      k8s:io.kubernetes.pod.namespace: network
+                      gateway.envoyproxy.io/owning-gateway-name: envoy-internal
+                toPorts:
+                  - ports:
+                      - port: "9320"
+                        protocol: TCP
+              - fromEndpoints:
+                  - matchLabels:
+                      app.kubernetes.io/name: homelab-mcp
+                      app.kubernetes.io/controller: web
+                toPorts:
+                  - ports:
+                      - port: "9321"
                         protocol: TCP
       # feed-proxy: in from the homelab-mcp pods (worker and web) only, on 9300. Out: DNS, and
       # 443 to public IPv4 only. The except list is every private, shared,
