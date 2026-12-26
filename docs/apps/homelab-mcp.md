@@ -597,6 +597,8 @@ on `/mcp/full` only. The device list, logs and build results also answer on
 
 Ryan's Floor Scan iPhone app sends room scans to `scans.${SECRET_DOMAIN}`, and
 the `floorscan_*` tools read them (carpenike/mcp, `docs/FLOORSCAN.md` there).
+Claude can also ask for a tape measurement, a rescan or a check, which the app
+highlights on its plan.
 A scan is a floor plan of the house, so few things can reach one.
 
 The `scan-inbox` controller is a pod from the same image with its own volume
@@ -604,12 +606,13 @@ and no egress. It has two ports, each with its own token:
 
 | Port | Reached from | Can |
 | --- | --- | --- |
-| 9320 | `envoy-internal`, `POST /scans` only (home network or VPN) | add a scan |
-| 9321 | the web pods; no route | list and return scans |
+| 9320 | `envoy-internal`, `POST /scans` and `GET /requests` only (home network or VPN) | add a scan, get the open requests |
+| 9321 | the web pods; no route | list and return scans and requests, add a request |
 
 The phone's token can't list, read, replace or delete a scan. The pod holds
 hashes of the tokens, not the tokens. The tools answer on `/mcp` and
 `/mcp/full` only, so no agent and no other person's connector sees a scan.
+Only `/mcp/full` can add a request, because its text shows on Ryan's phone.
 
 Scans are deleted after 90 days. PVC `homelab-mcp-scans` is left out of the
 backups so that nothing keeps them longer.
