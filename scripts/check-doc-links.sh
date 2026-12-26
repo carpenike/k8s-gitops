@@ -28,6 +28,7 @@ docs/NYT-COOKIE-RUNBOOK.md
 docs/OPENPROJECT.md
 docs/EMAIL.md
 docs/ICLOUD.md
+docs/ESPHOME.md
 docs/MEALS.md
 docs/MFP-CONNECT.md
 docs/RECON.md
@@ -43,6 +44,7 @@ docs/deploy.md
 # docs/EMAIL.md                 carpenike/mcp
 # docs/NYT-COOKIE-RUNBOOK.md    carpenike/mcp (added in carpenike/mcp#196)
 # docs/ICLOUD.md                carpenike/mcp
+# docs/ESPHOME.md               carpenike/mcp (added in carpenike/mcp#264)
 # docs/MEALS.md                 carpenike/mcp (added in carpenike/mcp#206)
 # docs/MFP-COOKIE-RUNBOOK.md     carpenike/mcp
 # docs/OPENPROJECT.md            carpenike/mcp
