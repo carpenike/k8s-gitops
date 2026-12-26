@@ -30,7 +30,7 @@
 # The tag lives in the ARG so CI and a local build read one place; hadolint cannot
 # see through the substitution, hence the inline ignore.
 # k8s-gitops: pinned by digest.
-ARG SANDBOX_BASE=docker.io/nikolaik/python-nodejs:python3.13-nodejs26@sha256:41b4871d1ba2b4258237b654e7830952c465ed32f2b6b88c8b0b47599d870532
+ARG SANDBOX_BASE=docker.io/nikolaik/python-nodejs:python3.13-nodejs26@sha256:b6e2aa9b68d9bb832dd6a5df9ac7e130fb7f9c7fc28103da33cce92e8e383960
 # hadolint ignore=DL3006
 FROM ${SANDBOX_BASE}
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
