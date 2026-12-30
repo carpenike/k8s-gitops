@@ -209,7 +209,7 @@ says which. The backup uses the existing item
 `volsync-r2-template`; no new field.
 
 The HelmRelease image is pinned:
-`ghcr.io/carpenike/replog:sha-8b2a9d78ef992f6c4f8910658ef37b5fa93f7b8a@sha256:01f6b4631eeefde938be0bda811f521137dff3746ea8965731eb63071fed047f`.
+`ghcr.io/carpenike/replog:sha-98d8a53b39c636f5a1a0f9c7373070e36f572b13@sha256:a59264ed157844f72a0d2652ec6c6789ee4bf54e749cbd715fbdfc5792156690`.
 `replicas` is 1. Merging does not move the name off Forge.
 
 ## Still to confirm or generate
