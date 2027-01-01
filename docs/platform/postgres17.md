@@ -4,7 +4,8 @@ Cluster `postgres17` in `cnpg-system` is the shared PostgreSQL 17 database:
 LiteLLM's `litellm` ([litellm.md](../apps/litellm.md)), Hindsight's `hindsight`
 ([hermes-memory.md](../apps/hermes-memory.md)), Stalwart's `stalwart`
 ([mail.md](../apps/mail.md)), TeslaMate's `teslamate`
-([teslamate.md](../apps/teslamate.md)). Losing it loses bot memory and the
+([teslamate.md](../apps/teslamate.md)), SuperSync's `supersync`
+([supersync.md](../apps/supersync.md)). Losing it loses bot memory and the
 proxy's keys and spend.
 
 ## postgres17 backup and restore
@@ -438,3 +439,13 @@ of the dump.
 (`teslamate`) and `grafana_password` (`teslamate_grafana`), new values.
 Namespace `teslamate` and Grafana's TeslaMate datasource read the same
 fields.
+
+## SuperSync
+
+Database `supersync` holds the accounts, passkeys and encrypted operation
+log of the Super Productivity to-do app
+([supersync.md](../apps/supersync.md)). Owner `supersync` is the server's
+only login; it runs its own migrations and needs no extensions.
+
+1Password item `supersync` in vault `k8s-secrets`, field `db_password`.
+Namespace `supersync` reads the same field.

@@ -268,6 +268,14 @@ spec:
         comment: Stemma token and session lookups
         passwordSecret:
           name: stemma-auth-db
+      # SuperSync (namespace supersync, docs/apps/supersync.md): the to-do
+      # app's sync server. It owns its database and runs its own migrations.
+      - name: supersync
+        ensure: present
+        login: true
+        comment: SuperSync, Super Productivity sync (supersync; owner of supersync)
+        passwordSecret:
+          name: supersync-db
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/postgresql.cnpg.io/database_v1.json
 apiVersion: postgresql.cnpg.io/v1
@@ -524,3 +532,18 @@ spec:
     - name: earthdistance
       ensure: present
       schema: public
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/postgresql.cnpg.io/database_v1.json
+# SuperSync (namespace supersync, docs/apps/supersync.md): accounts, passkeys
+# and the encrypted operation log of the Super Productivity to-do app. Needs
+# no extensions.
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: supersync
+spec:
+  cluster:
+    name: postgres17
+  name: supersync
+  owner: supersync
+  databaseReclaimPolicy: retain
