@@ -82,8 +82,10 @@ request has no backend, so the pod never sees it.
 The image is distroless, uid 65532, and has no shell. `fsGroup: 65532`
 makes `/data` writable.
 
-Egress is cluster DNS and `id.${SECRET_DOMAIN}:443` for the website's
-Pocket ID login. That name is in the HelmRelease `rawResources`, because
+Egress is cluster DNS, `id.${SECRET_DOMAIN}:443` for the website's Pocket
+ID login, `www.googleapis.com:443` for form video search (the YouTube Data
+API), and the browser push services on 443 for rest alerts. The Pocket ID
+name is in the HelmRelease `rawResources`, because
 kubeconform rejects `${SECRET_DOMAIN}` in a `toFQDNs` match. A notification
 URL saved in the admin UI needs its own allow before it can be reached.
 
@@ -137,6 +139,7 @@ writes Secret `replog-env`. Field names are Forge's sops keys. Do not use
 | `oidc_client_secret` | `REPLOG_OIDC_CLIENT_SECRET` | Copy Forge's sops value `replog/oidc_client_secret`. That is the existing Pocket ID client `replog` for the website. A new secret would not match the client |
 | `service_token` | `REPLOG_SERVICE_TOKEN` | Coach service token. It must start with `rlcst_`, and the characters after that prefix must be at least 16 printable ASCII characters with no spaces. Not a Forge key. The value stays in 1Password. The bootstrap admin is a coach, so `REPLOG_SERVICE_USER` is not set |
 | `on_behalf_public_key` | `REPLOG_ON_BEHALF_JWT_PUBLIC_KEY` | Ed25519 public key (PEM) that verifies homelab-mcp's signed 60-second on-behalf tokens (ADR 025 amendment). Public. The private half is item `homelab-mcp`, field `replog_signing_private_key`. `REPLOG_ON_BEHALF_MODE` is `signed` in the HelmRelease; the shared on-behalf credential was removed 2026-11-22 |
+| `youtube_api_key` | `REPLOG_YOUTUBE_API_KEY` | Google Cloud API key, restricted to YouTube Data API v3. Form video search uses it. The field has to exist before the ExternalSecret that names it merges: a missing field fails the whole `replog-env` sync, not this key alone. Without a usable key, search says so and the rest of the app works |
 
 The backup reads the existing item `volsync-r2-template`. No new field.
 The restic repository path is `<REPOSITORY_TEMPLATE>/replog`.

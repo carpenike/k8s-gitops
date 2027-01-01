@@ -245,6 +245,14 @@ spec:
                   - ports:
                       - port: "443"
                         protocol: TCP
+              # Form video search (replog ADR 033): the YouTube Data API, which
+              # is this one host (internal/youtube). Search text only.
+              - toFQDNs:
+                  - matchName: www.googleapis.com
+                toPorts:
+                  - ports:
+                      - port: "443"
+                        protocol: TCP
               # Web Push rest alerts (carpenike/replog#62). The browser
               # push services in replog's DefaultAllowedHosts
               # (internal/push/push.go), 443 only. Endpoints are one label
