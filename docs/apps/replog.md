@@ -117,7 +117,7 @@ This repo has no Flux ImagePolicy. Merging does not move
 
 The app runs its goose migrations on start, so a new image migrates the
 SQLite database on the RBD volume before it serves. Image `1d419e9`
-(replog#71) adds none. The latest is 0030, from replog#68: a nullable
+(replog#73) adds none. The latest is 0030, from replog#68: a nullable
 `athlete_programs.successor_id`, so a late session backfill joins the
 history a newer version of the same program took over. Check the version with
 `kubectl -n replog logs deploy/replog | grep goose` (expect
