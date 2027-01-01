@@ -1,0 +1,31 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/monitoring.coreos.com/prometheusrule_v1.json
+# SuperSync has no /metrics. This is kube-state-metrics: the Deployment is
+# meant to run and no pod is ready (readiness includes the database).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: supersync
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: supersync
+      rules:
+        - alert: SuperSyncDown
+          expr: |
+            kube_deployment_status_replicas_available{namespace="supersync",deployment="supersync"} == 0
+            unless on()
+            (
+              kube_deployment_spec_replicas{namespace="supersync",deployment="supersync"} == 0
+            )
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: SuperSync has no ready pod
+            description: >-
+              The supersync Deployment has had no ready pod for 15 minutes.
+              The to-do apps keep working offline and catch up when it
+              returns. Check the pod log and postgres17
+              (docs/apps/supersync.md).

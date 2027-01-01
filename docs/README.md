@@ -62,6 +62,7 @@ Node config and first install are next to the files they describe:
 | [replog.md](apps/replog.md) | Family workout log, moved from Forge, public at `replog.` |
 | [trek.md](apps/trek.md) | TREK trip planner at `travel.`: security review, Pocket ID client, egress, backups |
 | [fleet.md](apps/fleet.md) | Fleet osquery manager at `fleet.`: MySQL and Redis, agent paths public, console internal |
+| [supersync.md](apps/supersync.md) | SuperSync at `supersync.`, sync for the Super Productivity to-do app: passkey sign-in, first-run setup, recovery |
 | [website.md](apps/website.md) | The `ryanholt.net` static site, and how it shares the apex with Matrix |
 | [eat-on-target.md](apps/eat-on-target.md) | Eat On Target, the public MCP server and landing page at `eatontarget.app` |
 

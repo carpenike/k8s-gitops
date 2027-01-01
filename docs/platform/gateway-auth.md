@@ -79,7 +79,7 @@ All three replace the gateway OIDC policy with
 | --- | --- | --- |
 | `public` | Must answer without a login: a webhook, or an API that checks its own bearer token | `flux-webhook`, Hermes `agent-api` |
 | `native` | The app has its own Pocket ID client | LiteLLM, Hermes Webapp |
-| `app` | The app has its own login that is not Pocket ID, because Pocket ID can't sign in to it (for example OIDC is a paid feature). `envoy-internal` only, with 2FA on the app's accounts | OpenProject ([openproject.md](../apps/openproject.md)) |
+| `app` | The app has its own login that is not Pocket ID, because Pocket ID can't sign in to it (for example OIDC is a paid feature). `envoy-internal` only, with 2FA on the app's accounts | OpenProject ([openproject.md](../apps/openproject.md)), SuperSync ([supersync.md](../apps/supersync.md)) |
 
 Prefer `native` whenever the app supports OIDC.
 
@@ -115,6 +115,15 @@ ReferenceGrant is `agent-api-gateway-auth` ([hermes.md](../apps/hermes.md)).
 Two policies must not select the same route. The oldest attached policy
 wins. A route uses the label or its own SecurityPolicy, and only one of
 those.
+
+## Access log
+
+Both gateways log requests as JSON to the proxy pods' stdout, without the
+query string (`EnvoyProxy` `envoy`, `telemetry.accessLog`). Some apps put a
+credential there: SuperSync's sync token, and the `code` of every OIDC
+callback. The field list is a copy of Envoy Gateway's default with
+`REQ_WITHOUT_QUERY` for the path, because a custom format replaces the
+default as a whole. Do not put `%REQ(:PATH)%` or `%REQ(REFERER)%` back.
 
 ## Path, method, and source bypass
 
