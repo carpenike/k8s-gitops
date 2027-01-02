@@ -182,6 +182,10 @@ spec:
               # 7fdb7e5, 0.114.1: carpenike/mcp#275, form video search describes
               # view counts and upload dates. Digest from image workflow run
               # 53182678584.
+              # c56f24f, 0.117.0: carpenike/mcp#278, RepLog tools to delete a
+              # session and end a program assignment; also carries a8cba9d
+              # 0.116.0 (#277), tools to correct and delete a logged set.
+              # Digest from image workflow run 53333755577.
               # 0240b64, 0.115.0: carpenike/mcp#276, RepLog tools describe
               # athletes recording their own sessions. Digest from image
               # workflow run 53322962831.
@@ -365,7 +369,7 @@ spec:
               # follows a floating tag and this pins the immutable sha- one,
               # so it is bumped by hand on every release.
               repository: ghcr.io/carpenike/homelab-mcp
-              tag: sha-0240b64e1e5559fe9a69f0e33efbbf4b218e9825@sha256:80609e61cd3ed48d3cf5a0c329dcf14318ca514979d39e0132041104941e7544
+              tag: sha-c56f24f2f26a8c4d9f3deedab6bedf4250a746bf@sha256:750b7aca774d8833f4ba82f390a7688dc57234a3f5e90a34560970ec387babd5
             command:
               - /bin/sh
               - -c
@@ -991,7 +995,8 @@ spec:
               # Steffi's account (Ryan, 2027-01-02). Separate from /mcp/steffi
               # so that bot does not also get the MFP diary, Withings and
               # Grocy. A written-out list, not the restricted scope: reads, plus
-              # recording a session, a set and a session note. No programs,
+              # recording a session, a set and a session note, and correcting
+              # or deleting a set or a session (Ryan, 2027-01-02). No programs,
               # shared exercise list or form videos. RepLog decides whose data:
               # calls carry the verified email, and an account that is neither
               # coach nor admin reaches only its own athlete. Making Steffi a
@@ -1135,7 +1140,10 @@ spec:
                  "replog_list_exercises", "replog_list_programs",
                  "replog_backfill_session", "replog_preview_workout_set",
                  "replog_log_workout_set", "replog_preview_session_note",
-                 "replog_add_session_note"],
+                 "replog_add_session_note",
+                 "replog_preview_update_workout_set", "replog_update_workout_set",
+                 "replog_preview_delete_workout_set", "replog_delete_workout_set",
+                 "replog_preview_delete_session", "replog_delete_session"],
                  "read_scope": "steffi-replog.read",
                  "write_scope": "steffi-replog.write",
                  "connect_scopes": "all", "credentials": "per_user",
@@ -1267,14 +1275,14 @@ spec:
           actual:
             image:
               # Built by carpenike/mcp .github/workflows/image.yml from main
-              # (0240b64, carpenike/mcp#276; the sidecar is unchanged since
+              # (c56f24f, carpenike/mcp#278; the sidecar is unchanged since
               # 5a59878, carpenike/mcp#255: Actual client 26.12.0 on Node 24).
               # The server on Forge is 26.12.0 (nix-config#1573) and must never be
               # older than this client: the sidecar refuses to start if it is.
               # Moves with the app image above. Digest from the image workflow run
-              # 53322962831 push log.
+              # 53333755577 push log.
               repository: ghcr.io/carpenike/homelab-mcp-actual-sidecar
-              tag: sha-0240b64e1e5559fe9a69f0e33efbbf4b218e9825@sha256:16eb3f28e7be73275c374d0dfc0232950c0fbc322f134aeed799953097d93237
+              tag: sha-c56f24f2f26a8c4d9f3deedab6bedf4250a746bf@sha256:052c0d9da5ae5623b9cffb9dd52388f99cc39e507db5906b446c7d698c1f88bd
             env:
               SIDECAR_HOST: 127.0.0.1
               SIDECAR_PORT: "9210"
