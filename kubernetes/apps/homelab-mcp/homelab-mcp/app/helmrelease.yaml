@@ -991,7 +991,8 @@ spec:
               # Steffi's account (Ryan, 2027-01-02). Separate from /mcp/steffi
               # so that bot does not also get the MFP diary, Withings and
               # Grocy. A written-out list, not the restricted scope: reads, plus
-              # recording a session, a set and a session note. No programs,
+              # recording a session, a set and a session note, and correcting
+              # or deleting a set or a session (Ryan, 2027-01-02). No programs,
               # shared exercise list or form videos. RepLog decides whose data:
               # calls carry the verified email, and an account that is neither
               # coach nor admin reaches only its own athlete. Making Steffi a
@@ -1135,7 +1136,10 @@ spec:
                  "replog_list_exercises", "replog_list_programs",
                  "replog_backfill_session", "replog_preview_workout_set",
                  "replog_log_workout_set", "replog_preview_session_note",
-                 "replog_add_session_note"],
+                 "replog_add_session_note",
+                 "replog_preview_update_workout_set", "replog_update_workout_set",
+                 "replog_preview_delete_workout_set", "replog_delete_workout_set",
+                 "replog_preview_delete_session", "replog_delete_session"],
                  "read_scope": "steffi-replog.read",
                  "write_scope": "steffi-replog.write",
                  "connect_scopes": "all", "credentials": "per_user",
