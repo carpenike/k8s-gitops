@@ -19,6 +19,7 @@ the others. Configure them in `HOMELAB_MCP_VIEWS` in the HelmRelease.
 | `/mcp/agent/hermes` | `homelab_list_status` only (no finance tools since 2026-11-29) | `hermes` | Hermes (every Hermes bot) |
 | `/mcp/agent/grokbot` | the finance summary and context tools (the old `hermes` list, minus every tool that returns individual transactions: `finances_transactions`, `finances_clarify_candidates`, `finances_breaches`), and the governance docs with decision and tickler appends (`finances_docs_get`, `finances_decision_append`, `finances_tickler_append`). No categorize, rule, payee-merge or loan writes. Also school reads, Cooklang reads, every MFP tool, the Obsidian vault (`vault_*`: reads and writes every personal domain (fitness, inbox, property, tech, family-history, finances, health, church, education, wardrobe), reads `agents`; no move or delete), and the OpenProject handoff board as user `grokbot` (`openproject_*`, Personal and Bots only) | `grokbot` | Grokbot (every Grokbot agent) |
 | `/mcp/steffi` | Grocy (reads and stock writes, as her), Cooklang reads, every MFP tool (her own diary), her own Withings readings, and the dinner planner (`meals_*`, shared recipe pool only, never NYT) | `steffi.read` and `steffi.write`, both requested on connect | Steffi; `credentials: "per_user"` |
+| `/mcp/steffi/replog` | RepLog for her own workouts: eight reads, and recording a session, a set or a session note (each previewed, then confirmed). No programs, exercise list changes or form videos | `steffi-replog.read` and `steffi-replog.write`, both requested on connect | The Grok bot on Steffi's own account |
 | `/mcp/household` | the shared household data: finance reads and summaries, categorize, context notes (add and consume), decision, planned and tickler appends, the governance docs; school reads; the Amazon, Costco and Sam's Club receipts; Fidelity; Paperless. No rule, payee-merge or loan writes since 2026-11-29 (they stay on `/mcp/full`) | `household.read` and `household.write`, both requested on connect | Steffi (`stefanie@stefanieholt.com`). Shared credentials, named for the data, not a person: another parent joins by being added to `users` |
 | `/mcp/house-sensors` | the `atrium-family-house-sensors` list | the same | Groundskeeper |
 | `/mcp/replog` | `scope:atrium-personal-replog`. Not `"read"` or `"all"` | `atrium-personal-replog` and `atrium-personal-replog.write` | Ryan only (`ryan@ryanholt.net`). `credentials: "per_user"`: the bearer is `replog.ryan`, never `HOMELAB_MCP_REPLOG_TOKEN` |
@@ -36,8 +37,8 @@ bot out into its own view only when it needs a risky tool the others must
 not have. A new platform is one more entry in `HOMELAB_MCP_VIEWS`, with its
 own `read_scope`, so a platform's tokens never work on another's view.
 
-Only users listed in a view can use it. Steffi can use `/mcp/steffi` and
-`/mcp/household`; every other view is Ryan's. `/mcp/household` is the one
+Only users listed in a view can use it. Steffi can use `/mcp/steffi`,
+`/mcp/steffi/replog` and `/mcp/household`; every other view is Ryan's. `/mcp/household` is the one
 exception to the path rule: it is named for the shared data, not a person.
 
 `/mcp/steffi` acts as her: its Grocy tools send her own key (field
@@ -46,6 +47,14 @@ Cooklang has no key at all, so it is the same for everyone. Nothing else
 can be added to this view unless it either resolves her own credential or
 uses none; the server refuses to start otherwise (carpenike/mcp
 `credentials.py`).
+
+`/mcp/steffi/replog` is its own view so that Steffi's Grok bots, which share
+every connector on the account, get workouts and not the food diary, weight
+or Grocy. RepLog enforces whose workouts they are: each call is signed for the
+verified email, and an account that is neither coach nor admin reaches only
+the athlete linked to it. Making that account a RepLog coach widens this view
+to the athletes it coaches. It needs a RepLog image that lets an athlete
+record their own sessions (RepLog ADR 027, amendment).
 
 The first time a user connects a client to a view, they get a consent page.
 

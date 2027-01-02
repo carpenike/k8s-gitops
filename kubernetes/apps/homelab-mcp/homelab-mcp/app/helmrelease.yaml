@@ -984,6 +984,15 @@ spec:
               # /mcp/full and /mcp/steffi do. Claude asked only for the read
               # scope and its step-up did not add write, so the write tools
               # failed with insufficient_scope (2026-11-22).
+              # /mcp/steffi/replog: Steffi's own workouts, for the Grok bot on
+              # Steffi's account (Ryan, 2027-01-02). Separate from /mcp/steffi
+              # so that bot does not also get the MFP diary, Withings and
+              # Grocy. A written-out list, not the restricted scope: reads, plus
+              # recording a session, a set and a session note. No programs,
+              # shared exercise list or form videos. RepLog decides whose data:
+              # calls carry the verified email, and an account that is neither
+              # coach nor admin reaches only its own athlete. Making Steffi a
+              # RepLog coach would widen this view.
               # /mcp/house-control: household control for Ryan's assistants
               # (carpenike/mcp#174; Ryan, 2026-11-22). The HA reads (presence,
               # locks, alarms and cameras hidden) plus ha_call_service,
@@ -993,7 +1002,7 @@ spec:
               # unattended) stays read-only. Write requested on connect.
               HOMELAB_MCP_SIGNAL_OPS_ONLY_VIEWS: >-
                 ["/mcp", "/mcp/full", "/mcp/agent/hermes", "/mcp/agent/grokbot",
-                "/mcp/agent/hank", "/mcp/steffi", "/mcp/household", "/mcp/house-sensors",
+                "/mcp/agent/hank", "/mcp/steffi", "/mcp/steffi/replog", "/mcp/household", "/mcp/house-sensors",
                 "/mcp/work", "/mcp/replog", "/mcp/house-control"]
               HOMELAB_MCP_VIEWS: >-
                 [
@@ -1114,6 +1123,18 @@ spec:
                  "meals_preview_shopping_list", "meals_add_to_shopping_list",
                  "meals_compare_mfp_recipe", "meals_mfp_recipe_draft"],
                  "read_scope": "steffi.read", "write_scope": "steffi.write",
+                 "connect_scopes": "all", "credentials": "per_user",
+                 "users": ["stefanie@stefanieholt.com"]},
+                {"path": "/mcp/steffi/replog", "name": "RepLog (Steffi)",
+                 "tools": ["replog_get_coach_view", "replog_get_workout_history",
+                 "replog_get_week_plan_vs_done", "replog_get_progress",
+                 "replog_get_program_position", "replog_get_last_session",
+                 "replog_list_exercises", "replog_list_programs",
+                 "replog_backfill_session", "replog_preview_workout_set",
+                 "replog_log_workout_set", "replog_preview_session_note",
+                 "replog_add_session_note"],
+                 "read_scope": "steffi-replog.read",
+                 "write_scope": "steffi-replog.write",
                  "connect_scopes": "all", "credentials": "per_user",
                  "users": ["stefanie@stefanieholt.com"]},
                 {"path": "/mcp/household", "name": "Household",
