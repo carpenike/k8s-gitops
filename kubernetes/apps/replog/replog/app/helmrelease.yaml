@@ -40,7 +40,7 @@ spec:
               # Published from main, pinned by commit and digest.
               # Renovate tracks it with the other ghcr.io/carpenike images.
               repository: ghcr.io/carpenike/replog
-              tag: sha-a5e98471d4748fb73ec12e3eb5580c68255d9f8e@sha256:08767b02380bbab485fdaae00afc7cecee6c72a90ca317c1eb7fb88a34df0b6a
+              tag: sha-e241242d2067cdb01db03fcb277e51ff79096c2a@sha256:7f5511e8526419ea6f50d076ea00e6b883f571031a2f1334bd817c88797accbd
             env:
               # Forge binds 127.0.0.1:5008 because Caddy is on the same host.
               # Envoy is not. The image default :8080 is the listener.
