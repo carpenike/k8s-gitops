@@ -15,7 +15,7 @@
 # its own Dockerfile. One local change: list_tenants() also returns the base
 # schema, so startup migrates it and installs the maintenance routines
 # (docs/apps/hermes-memory.md).
-ARG HINDSIGHT_IMAGE=ghcr.io/vectorize-io/hindsight-api:1.3.2@sha256:d0b69080da1ac67179a7646803ffa5a35b6d88a160c4b01cb33104fe4a1de35a
+ARG HINDSIGHT_IMAGE=ghcr.io/vectorize-io/hindsight-api:1.4.1@sha256:1725126377c91ae634eb2cdac6056f9344402780e89bbbc1b05b9df11b2b70fc
 FROM ${HINDSIGHT_IMAGE}
 
 COPY hindsight_ext_static_keys_tenant /app/extensions/hindsight_ext_static_keys_tenant
