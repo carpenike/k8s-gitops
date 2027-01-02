@@ -1,0 +1,130 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/volsync.backube/replicationsource_v1alpha1.json
+# Primary copy on nas-1 (Garage), every 6 hours; 7 daily, 4 weekly.
+# Volume trek-data: travel.db with .encryption_key and .jwt_secret. The key
+# file decrypts the secrets stored in the database, and both are on this one
+# volume, so one snapshot always restores them together. copyMethod Snapshot takes a Ceph RBD snapshot and
+# restic reads that, not the live files; a block snapshot is
+# crash-consistent and SQLite recovers its journal on open.
+# The mover runs as the app user (1000), which owns the volume via fsGroup.
+apiVersion: volsync.backube/v1alpha1
+kind: ReplicationSource
+metadata:
+  name: trek-nas1
+spec:
+  sourcePVC: trek-data
+  trigger:
+    schedule: "50 */6 * * *"
+  restic:
+    copyMethod: Snapshot
+    repository: trek-volsync-nas1
+    pruneIntervalDays: 7
+    cacheCapacity: 1Gi
+    volumeSnapshotClassName: csi-ceph-block
+    storageClassName: ceph-block
+    moverPodLabels:
+      app.kubernetes.io/name: trek-volsync
+    moverSecurityContext:
+      runAsNonRoot: true
+      runAsUser: 1000
+      runAsGroup: 1000
+      fsGroup: 1000
+      seccompProfile:
+        type: RuntimeDefault
+    retain:
+      daily: 7
+      weekly: 4
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/volsync.backube/replicationsource_v1alpha1.json
+# Offsite copy in Cloudflare R2, weekly, Sunday 04:55 UTC; 4 weekly
+# (docs/platform/backups.md).
+apiVersion: volsync.backube/v1alpha1
+kind: ReplicationSource
+metadata:
+  name: trek
+spec:
+  sourcePVC: trek-data
+  trigger:
+    schedule: "55 4 * * 0"
+  restic:
+    copyMethod: Snapshot
+    repository: trek-volsync
+    pruneIntervalDays: 7
+    cacheCapacity: 1Gi
+    volumeSnapshotClassName: csi-ceph-block
+    storageClassName: ceph-block
+    moverPodLabels:
+      app.kubernetes.io/name: trek-volsync
+    moverSecurityContext:
+      runAsNonRoot: true
+      runAsUser: 1000
+      runAsGroup: 1000
+      fsGroup: 1000
+      seccompProfile:
+        type: RuntimeDefault
+    retain:
+      weekly: 4
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/volsync.backube/replicationsource_v1alpha1.json
+# Primary copy on nas-1 (Garage), every 6 hours; 7 daily, 4 weekly.
+# Volume trek-uploads: files attached to trips. Same schedule as trek-data,
+# two minutes later, so a restore of both lines up. copyMethod Snapshot
+# takes a Ceph RBD snapshot and restic reads that, not the live files.
+# The mover runs as the app user (1000), which owns the volume via fsGroup.
+apiVersion: volsync.backube/v1alpha1
+kind: ReplicationSource
+metadata:
+  name: trek-uploads-nas1
+spec:
+  sourcePVC: trek-uploads
+  trigger:
+    schedule: "52 */6 * * *"
+  restic:
+    copyMethod: Snapshot
+    repository: trek-uploads-volsync-nas1
+    pruneIntervalDays: 7
+    cacheCapacity: 1Gi
+    volumeSnapshotClassName: csi-ceph-block
+    storageClassName: ceph-block
+    moverPodLabels:
+      app.kubernetes.io/name: trek-volsync
+    moverSecurityContext:
+      runAsNonRoot: true
+      runAsUser: 1000
+      runAsGroup: 1000
+      fsGroup: 1000
+      seccompProfile:
+        type: RuntimeDefault
+    retain:
+      daily: 7
+      weekly: 4
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/volsync.backube/replicationsource_v1alpha1.json
+# Offsite copy in Cloudflare R2, weekly, Sunday 04:57 UTC; 4 weekly
+# (docs/platform/backups.md).
+apiVersion: volsync.backube/v1alpha1
+kind: ReplicationSource
+metadata:
+  name: trek-uploads
+spec:
+  sourcePVC: trek-uploads
+  trigger:
+    schedule: "57 4 * * 0"
+  restic:
+    copyMethod: Snapshot
+    repository: trek-uploads-volsync
+    pruneIntervalDays: 7
+    cacheCapacity: 1Gi
+    volumeSnapshotClassName: csi-ceph-block
+    storageClassName: ceph-block
+    moverPodLabels:
+      app.kubernetes.io/name: trek-volsync
+    moverSecurityContext:
+      runAsNonRoot: true
+      runAsUser: 1000
+      runAsGroup: 1000
+      fsGroup: 1000
+      seccompProfile:
+        type: RuntimeDefault
+    retain:
+      weekly: 4

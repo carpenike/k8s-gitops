@@ -1,0 +1,41 @@
+---
+# Music Assistant has its own login (accounts and tokens since 2.9), and
+# Pocket ID cannot sign in to it, so the route opts out of the gateway login
+# (label app, envoy-internal only): one login per route
+# (docs/platform/gateway-auth.md). Forge's Caddy put the PocketID `home`
+# group in front of that login as well. Home Assistant does not use this
+# route; it dials 10.30.0.33:8095 on VLAN 30.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: music-assistant
+  labels:
+    gateway.holthome.net/auth: app
+spec:
+  hostnames:
+    - music.${SECRET_DOMAIN}
+  parentRefs:
+    - name: envoy-internal
+      namespace: network
+  rules:
+    # The frontend is a WebSocket client of the API.
+    - timeouts:
+        request: 0s
+        backendRequest: 0s
+      backendRefs:
+        - name: music-assistant
+          port: 8095
+---
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata:
+  name: music-assistant-gateway-auth
+spec:
+  from:
+    - group: gateway.envoyproxy.io
+      kind: SecurityPolicy
+      namespace: network
+  to:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: music-assistant

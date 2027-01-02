@@ -1,0 +1,23 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/gateway.envoyproxy.io/backendtrafficpolicy_v1alpha1.json
+# A ceiling on the share pages, per Envoy proxy: tokens are 256-bit, so this
+# is not what stops guessing; it caps how hard anyone can make the reader
+# and its database work. Behind Cloudflare every client looks like the
+# tunnel, so a per-IP limit belongs at the edge (the Cloudflare rate-limit
+# rule in carpenike/network-config), not here.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: cook-share
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: cook-share
+  rateLimit:
+    type: Local
+    local:
+      rules:
+        - limit:
+            requests: 300
+            unit: Minute

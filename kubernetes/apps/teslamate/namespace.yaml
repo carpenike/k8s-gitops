@@ -1,0 +1,14 @@
+---
+# teslamate: the Tesla data logger (https://github.com/teslamate-org/teslamate),
+# moved from Forge (hosts/forge/services/teslamate.nix in carpenike/nix-config).
+# Its state is database teslamate in postgres17; the pod keeps nothing on
+# disk. The image runs as a fixed non-root uid (10000:10001) with no
+# capabilities, so restricted fits. See docs/apps/teslamate.md.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: teslamate
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted

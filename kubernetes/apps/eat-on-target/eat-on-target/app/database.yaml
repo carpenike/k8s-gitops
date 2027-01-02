@@ -1,0 +1,54 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/postgresql.cnpg.io/cluster_v1.json
+# The miss counter's database (app spec section 10; Ryan chose a dedicated
+# instance on 1 Dec 2026, so the public server never reaches postgres17).
+# One instance, 1Gi, no backups: it holds only anonymous counts of names the
+# server could not match, and losing them costs nothing but history.
+#
+# Roles:
+# - eot_owner: owns database `misses`; the retention CronJob creates the
+#   tables, grants and rolls up with it. No login from the server.
+# - eot_writer: the server. SELECT, INSERT and UPDATE on misses, SELECT on
+#   misses_total, granted by the retention job; nothing else.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: eat-on-target-db
+spec:
+  instances: 1
+  # A one-instance cluster's PDB would block every node drain.
+  enablePDB: false
+  # renovate: datasource=docker depName=ghcr.io/cloudnative-pg/postgresql
+  imageName: ghcr.io/cloudnative-pg/postgresql:17.9
+  storage:
+    storageClass: ceph-block
+    size: 1Gi
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 384Mi
+  postgresql:
+    parameters:
+      max_connections: "40"
+      shared_buffers: 32MB
+      # App spec section 3 rule 3: menu strings never reach a log. Without
+      # this, a failed statement is logged with its text and parameters.
+      log_min_error_statement: panic
+      log_error_verbosity: terse
+  bootstrap:
+    initdb:
+      database: misses
+      owner: eot_owner
+      secret:
+        name: eat-on-target-db-owner
+  managed:
+    roles:
+      - name: eot_writer
+        ensure: present
+        login: true
+        connectionLimit: 30
+        comment: eat-on-target server, miss counter writes and coverage reads
+        passwordSecret:
+          name: eat-on-target-db-writer

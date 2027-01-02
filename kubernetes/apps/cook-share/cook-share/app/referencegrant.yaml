@@ -1,0 +1,17 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/gateway.networking.k8s.io/referencegrant_v1beta1.json
+# Lets the cooklang HTTPRoute (namespace cooklang) send rule `share` to the
+# Share button listener. Only that Service, only from HTTPRoutes in cooklang.
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata:
+  name: cooklang-share-button
+spec:
+  from:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      namespace: cooklang
+  to:
+    - group: ""
+      kind: Service
+      name: cook-share-button

@@ -1,0 +1,101 @@
+---
+# The MCP server is its own OAuth authorization server (federated to Pocket
+# ID) and serves the MCP endpoints, OAuth endpoints and protected-resource
+# metadata itself. Claude cannot complete the gateway Pocket ID login, so
+# the whole route is native. See docs/platform/gateway-auth.md and
+# docs/apps/homelab-mcp.md. The ReferenceGrant is what lets pocket-id-exempt in
+# namespace network select this route.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: homelab-mcp
+  labels:
+    gateway.holthome.net/auth: native
+spec:
+  hostnames:
+    - mcp.${SECRET_DOMAIN}
+  parentRefs:
+    - name: envoy-external
+      namespace: network
+    # Also on the internal gateway so mikrotik-dns publishes
+    # mcp.${SECRET_DOMAIN} as an A record to the internal gateway address:
+    # in-network clients then reach the MCP server directly instead of
+    # hairpinning out through Cloudflare and back. pocket-id-exempt selects
+    # this route by its gateway.holthome.net/auth label with namespaces
+    # from: All, so the native treatment -- no gateway Pocket ID login, which
+    # Claude cannot complete -- follows the route onto envoy-internal too.
+    - name: envoy-internal
+      namespace: network
+  rules:
+    # Streamable HTTP holds a request open while a tool runs.
+    - timeouts:
+        request: 300s
+        backendRequest: 300s
+      backendRefs:
+        - name: homelab-mcp
+          port: 9200
+---
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata:
+  name: homelab-mcp-gateway-auth
+spec:
+  from:
+    - group: gateway.envoyproxy.io
+      kind: SecurityPolicy
+      namespace: network
+  to:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: homelab-mcp
+---
+# Uploads from the Floor Scan iPhone app to scan-inbox. envoy-internal only
+# (home network or VPN), and only POST /scans and GET /requests, the open
+# requests the app highlights: the port that lists and returns scans has no
+# route. Labelled public because the phone sends its own bearer
+# token, which scan-inbox checks, and can't do the gateway login.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: homelab-mcp-scan-inbox
+  labels:
+    gateway.holthome.net/auth: public
+spec:
+  hostnames:
+    - scans.${SECRET_DOMAIN}
+  parentRefs:
+    - name: envoy-internal
+      namespace: network
+      sectionName: https
+  rules:
+    - matches:
+        - method: POST
+          path:
+            type: Exact
+            value: /scans
+        - method: GET
+          path:
+            type: Exact
+            value: /requests
+      # As long as the service itself allows for an upload.
+      timeouts:
+        request: 130s
+        backendRequest: 130s
+      backendRefs:
+        - name: homelab-mcp-scan-inbox
+          port: 9320
+---
+# Lets pocket-id-exempt select the route (docs/platform/gateway-auth.md, "Opt out").
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata:
+  name: homelab-mcp-scan-inbox-gateway-auth
+spec:
+  from:
+    - group: gateway.envoyproxy.io
+      kind: SecurityPolicy
+      namespace: network
+  to:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: homelab-mcp-scan-inbox

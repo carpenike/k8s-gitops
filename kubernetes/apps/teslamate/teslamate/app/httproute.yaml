@@ -1,0 +1,84 @@
+---
+# Internal only, as on Forge (Caddy vhost, PocketID policy admins, no
+# Cloudflare tunnel). The name teslamate.${SECRET_DOMAIN} is still Forge's
+# when this merges, so the route takes no traffic by itself; the cutover
+# points the name here (docs/apps/teslamate.md).
+#
+# No gateway.holthome.net/auth label: SecurityPolicy teslamate below targets
+# this route and replaces the gateway's pocket-id policy, so a person signs
+# in once. TeslaMate has no login of its own; anyone who reaches it can
+# change car settings and sees every location, hence the admins check.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: teslamate
+spec:
+  hostnames:
+    - teslamate.${SECRET_DOMAIN}
+  parentRefs:
+    - name: envoy-internal
+      namespace: network
+  rules:
+    - name: app
+      backendRefs:
+        - name: teslamate
+          port: 4000
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/gateway.envoyproxy.io/securitypolicy_v1alpha1.json
+# Forge's caddy-security policy `admins`: a Pocket ID login, and only a token
+# whose `groups` claim holds `admins`. The same shape as SecurityPolicy grocy
+# (docs/apps/grocy.md, docs/platform/gateway-auth.md): oidc signs the person
+# in and forwards the ID token in X-Teslamate-Id-Token, jwt verifies it
+# against Pocket ID's JWKS, and authorization allows the admins group only.
+# TeslaMate reads no identity header. The callback
+# https://teslamate.<domain>/oauth2/callback is covered by the envoy-gateway
+# client's https://*.holthome.net/oauth2/callback.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: teslamate
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: teslamate
+  oidc:
+    provider:
+      issuer: https://id.${SECRET_DOMAIN}
+    clientIDRef:
+      name: teslamate-oidc
+    clientSecret:
+      name: teslamate-oidc
+    scopes:
+      - openid
+      - profile
+      - email
+      - groups
+    cookieNames:
+      accessToken: EG_TESLAMATE_ACCESS_TOKEN
+      idToken: EG_TESLAMATE_ID_TOKEN
+    cookieConfig:
+      sameSite: Lax
+    forwardIDToken:
+      header: X-Teslamate-Id-Token
+  jwt:
+    providers:
+      - name: pocket-id
+        issuer: https://id.${SECRET_DOMAIN}
+        remoteJWKS:
+          uri: https://id.${SECRET_DOMAIN}/.well-known/jwks.json
+        extractFrom:
+          headers:
+            - name: X-Teslamate-Id-Token
+  authorization:
+    defaultAction: Deny
+    rules:
+      - name: admins-group
+        action: Allow
+        principal:
+          jwt:
+            provider: pocket-id
+            claims:
+              - name: groups
+                valueType: StringArray
+                values: ["admins"]

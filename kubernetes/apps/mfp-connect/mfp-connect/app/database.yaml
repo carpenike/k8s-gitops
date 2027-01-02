@@ -1,0 +1,44 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/postgresql.cnpg.io/cluster_v1.json
+# The linked MyFitnessPal logins (encrypted by the app; the key is not here)
+# and the connectors' OAuth state. A dedicated instance, not postgres17, for
+# two reasons: this server never gets a route to the shared database, and a
+# login someone deletes does not live on in postgres17's backups.
+#
+# One instance, no backups. Losing it means everyone links again.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: mfp-connect-db
+spec:
+  instances: 1
+  # A one-instance cluster's PDB would block every node drain.
+  enablePDB: false
+  # renovate: datasource=docker depName=ghcr.io/cloudnative-pg/postgresql
+  imageName: ghcr.io/cloudnative-pg/postgresql:17.9
+  storage:
+    storageClass: ceph-block
+    size: 1Gi
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 384Mi
+  postgresql:
+    parameters:
+      max_connections: "40"
+      shared_buffers: 32MB
+      # A failed statement must not be logged with its parameters.
+      log_min_error_statement: panic
+      log_error_verbosity: terse
+  bootstrap:
+    initdb:
+      database: mfp_connect
+      owner: mfp_connect
+      secret:
+        name: mfp-connect-db-owner
+      # The app creates its tables, never a schema. Runs once, at creation.
+      postInitApplicationSQL:
+        - CREATE SCHEMA mfp_connect AUTHORIZATION mfp_connect
+        - CREATE SCHEMA mcp_oauth AUTHORIZATION mfp_connect

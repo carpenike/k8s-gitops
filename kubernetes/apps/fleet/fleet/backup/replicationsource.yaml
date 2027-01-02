@@ -1,0 +1,65 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/volsync.backube/replicationsource_v1alpha1.json
+# Primary copy on nas-1 (Garage), every 6 hours; 7 daily, 4 weekly.
+# Volume fleet-mysql: MySQL's data directory, all of Fleet's state.
+# copyMethod Snapshot takes a Ceph RBD snapshot and restic reads that, not
+# the live files. A block snapshot is crash-consistent, and InnoDB recovers
+# from its redo log on start, as after a power cut.
+# The mover runs as the mysql user (999), which owns the volume via fsGroup.
+apiVersion: volsync.backube/v1alpha1
+kind: ReplicationSource
+metadata:
+  name: fleet-mysql-nas1
+spec:
+  sourcePVC: fleet-mysql
+  trigger:
+    schedule: "58 */6 * * *"
+  restic:
+    copyMethod: Snapshot
+    repository: fleet-mysql-volsync-nas1
+    pruneIntervalDays: 7
+    cacheCapacity: 1Gi
+    volumeSnapshotClassName: csi-ceph-block
+    storageClassName: ceph-block
+    moverPodLabels:
+      app.kubernetes.io/name: fleet-volsync
+    moverSecurityContext:
+      runAsNonRoot: true
+      runAsUser: 999
+      runAsGroup: 999
+      fsGroup: 999
+      seccompProfile:
+        type: RuntimeDefault
+    retain:
+      daily: 7
+      weekly: 4
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/volsync.backube/replicationsource_v1alpha1.json
+# Offsite copy in Cloudflare R2, weekly, Sunday 04:59 UTC; 4 weekly
+# (docs/platform/backups.md).
+apiVersion: volsync.backube/v1alpha1
+kind: ReplicationSource
+metadata:
+  name: fleet-mysql
+spec:
+  sourcePVC: fleet-mysql
+  trigger:
+    schedule: "59 4 * * 0"
+  restic:
+    copyMethod: Snapshot
+    repository: fleet-mysql-volsync
+    pruneIntervalDays: 7
+    cacheCapacity: 1Gi
+    volumeSnapshotClassName: csi-ceph-block
+    storageClassName: ceph-block
+    moverPodLabels:
+      app.kubernetes.io/name: fleet-volsync
+    moverSecurityContext:
+      runAsNonRoot: true
+      runAsUser: 999
+      runAsGroup: 999
+      fsGroup: 999
+      seccompProfile:
+        type: RuntimeDefault
+    retain:
+      weekly: 4

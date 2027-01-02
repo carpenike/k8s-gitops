@@ -1,0 +1,12 @@
+---
+# mfp-connect: lets invited people use the MyFitnessPal tools with their own
+# account. Its own namespace, away from homelab-mcp, because people outside
+# the household will sign in to it. See docs/apps/mfp-connect.md.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: mfp-connect
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted

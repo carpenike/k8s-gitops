@@ -1,0 +1,18 @@
+---
+# yaml-language-server: $schema=https://kubernetesjsonschema.dev/v1.18.0-standalone-strict/persistentvolumeclaim-v1.json
+# /var/lib/mysql for MySQL 8.4: Fleet's only state (hosts, queries,
+# policies, users, software inventory, vulnerability matches). Ceph RBD,
+# ReadWriteOnce, so one MySQL replica. Backed up by ../backup.
+# Redis has no volume: it holds live-query results and caches, and Fleet
+# rebuilds both.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: fleet-mysql
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: ceph-block
+  resources:
+    requests:
+      storage: 10Gi

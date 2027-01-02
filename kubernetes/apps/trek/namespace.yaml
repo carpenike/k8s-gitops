@@ -1,0 +1,13 @@
+---
+# trek: TREK, the self-hosted trip planner (https://github.com/liketrek/TREK),
+# at travel.${SECRET_DOMAIN}. One Node process, SQLite on a Ceph RBD volume.
+# Restricted: the pod runs as the image's node user (1000) with no
+# capabilities and a read-only root filesystem. See docs/apps/trek.md.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: trek
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted

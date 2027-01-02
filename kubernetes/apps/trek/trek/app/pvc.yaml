@@ -1,0 +1,33 @@
+---
+# yaml-language-server: $schema=https://kubernetesjsonschema.dev/v1.18.0-standalone-strict/persistentvolumeclaim-v1.json
+# /app/data: travel.db, the generated .encryption_key and .jwt_secret,
+# in-app backups and logs. Ceph RBD, ReadWriteOnce, so one replica.
+# Two volumes rather than one with subPaths: kubelet creates subPath
+# directories as root, and this pod runs as 1000 with no way to chown them.
+# Backed up by ../backup. See docs/apps/trek.md.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: trek-data
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: ceph-block
+  resources:
+    requests:
+      storage: 5Gi
+---
+# yaml-language-server: $schema=https://kubernetesjsonschema.dev/v1.18.0-standalone-strict/persistentvolumeclaim-v1.json
+# /app/uploads: photos, documents and booking files attached to trips.
+# Ceph RBD, ReadWriteOnce. Backed up by ../backup.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: trek-uploads
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: ceph-block
+  resources:
+    requests:
+      storage: 10Gi

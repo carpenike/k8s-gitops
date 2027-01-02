@@ -1,0 +1,182 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/helm.toolkit.fluxcd.io/helmrelease_v2.json
+# SuperSync keeps the Super Productivity apps (Mac, iPhone, Android, web) in
+# step. Tasks are encrypted on the device; the server stores ciphertext plus
+# routing metadata. See docs/apps/supersync.md.
+#
+# No SMTP_HOST on purpose: that makes it a private install. The first
+# account needs a one-time setup code from the pod log, and everyone else an
+# invite link from the owner. Setting SMTP_HOST later would open email
+# sign-up to anyone who can reach it, unless ALLOWED_EMAILS is set too.
+#
+# One replica, Recreate: passkey challenges, rate limits, the setup code and
+# the live-update sockets are in process memory, and upstream's chart
+# refuses a second replica.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: supersync
+spec:
+  chartRef:
+    kind: OCIRepository
+    name: supersync
+  interval: 1h
+  timeout: 10m
+  values:
+    defaultPodOptions:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        fsGroup: 1001
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+    controllers:
+      supersync:
+        replicas: 1
+        strategy: Recreate
+        annotations:
+          reloader.stakater.com/auto: "true"
+        initContainers:
+          # The server writes its landing page into /app/public at start,
+          # and the root filesystem is read-only, so that directory is an
+          # emptyDir filled from the image.
+          copy-public:
+            image: &image
+              repository: ghcr.io/super-productivity/supersync
+              # A release tag, never latest: latest follows the development
+              # branch. Never move to an older release; migrations only go
+              # forward.
+              tag: v21.0.0@sha256:5e13321ea18b986d975ed1d95b374a809455bc32d48333a99a2c484869255201
+            command:
+              - sh
+              - -c
+              - cp -r /app/public/. /public/
+            securityContext: &securityContext
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop:
+                  - ALL
+            resources:
+              requests:
+                cpu: 10m
+                memory: 32Mi
+              limits:
+                memory: 128Mi
+          # Upstream's own migrator. Some of its migrations build indexes
+          # CONCURRENTLY, which plain `prisma migrate deploy` cannot run.
+          # The first run prints several P3018 errors that it recovers from.
+          migrate:
+            dependsOn: copy-public
+            image: *image
+            command:
+              - sh
+              - scripts/migrate-deploy.sh
+            env: &nodeEnv
+              CHECKPOINT_DISABLE: "1"
+              HOME: /tmp
+              NO_UPDATE_NOTIFIER: "1"
+              npm_config_cache: /tmp/.npm
+            envFrom: &envFrom
+              - secretRef:
+                  name: supersync
+            securityContext: *securityContext
+            resources:
+              requests:
+                cpu: 100m
+                memory: 256Mi
+              limits:
+                memory: 768Mi
+        containers:
+          app:
+            image: *image
+            env:
+              <<: *nodeEnv
+              TZ: America/New_York
+              # Passkeys are bound to this hostname. Changing it later
+              # invalidates every registered passkey.
+              PUBLIC_URL: https://supersync.${SECRET_DOMAIN}
+              WEBAUTHN_RP_ID: supersync.${SECRET_DOMAIN}
+              WEBAUTHN_ORIGIN: https://supersync.${SECRET_DOMAIN}
+              WEBAUTHN_RP_NAME: SuperSync
+              # The apps' own origin; upstream's default.
+              CORS_ORIGINS: https://app.super-productivity.com
+              # Believe X-Forwarded-For only from the pod network (Envoy).
+              # The default trusts every private range, so a LAN client
+              # could choose its own address and dodge the rate limits.
+              TRUST_PROXY: 10.42.0.0/16
+              # 07:00 UTC, between the postgres17 snapshot (03:00) and the
+              # R2 base backup (08:30).
+              OLD_OPS_CLEANUP_HOUR_UTC: "7"
+            envFrom: *envFrom
+            probes:
+              # /live does not touch the database, so a postgres17 restart
+              # takes the pod out of the Service without restarting it.
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /live
+                    port: 1900
+                  periodSeconds: 30
+                  timeoutSeconds: 5
+                  failureThreshold: 3
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /health
+                    port: 1900
+                  periodSeconds: 10
+                  timeoutSeconds: 5
+                  failureThreshold: 3
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /health
+                    port: 1900
+                  periodSeconds: 5
+                  timeoutSeconds: 5
+                  failureThreshold: 30
+            securityContext: *securityContext
+            # The image caps Node's heap at 576 MB, sized for a 768 MB limit.
+            resources:
+              requests:
+                cpu: 20m
+                memory: 256Mi
+              limits:
+                cpu: "1"
+                memory: 768Mi
+    service:
+      app:
+        controller: supersync
+        ports:
+          http:
+            port: 1900
+    persistence:
+      tmp:
+        type: emptyDir
+        globalMounts:
+          - path: /tmp
+      # Only an optional terms page would live here.
+      data:
+        type: emptyDir
+        advancedMounts:
+          supersync:
+            app:
+              - path: /app/data
+      public:
+        type: emptyDir
+        advancedMounts:
+          supersync:
+            copy-public:
+              - path: /public
+            app:
+              - path: /app/public

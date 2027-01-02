@@ -1,0 +1,73 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
+# Default deny for every pod in cooklang.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: default-deny
+spec:
+  endpointSelector: {}
+  ingress:
+    - {}
+  egress:
+    - {}
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
+# In: 9080 from the envoy-internal proxies and from homelab-mcp (the
+# cooklang_* read tools use the Service directly). Nothing else: in
+# particular not cook-share, whose public reader must never reach this
+# server (docs/apps/cooklang.md). 9081 (the scratch validator) from
+# homelab-mcp only: it accepts writes, so the gateway never reaches it.
+# Out: DNS, and GitHub SSH for git-sync. The server itself needs no egress,
+# but a pod-level policy cannot tell its containers apart.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: cooklang
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: cooklang
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: network
+            gateway.envoyproxy.io/owning-gateway-name: envoy-internal
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: homelab-mcp
+        # cook-share's admin pod builds Share-button snapshots from the
+        # recipe API and serves CookCLI's keyboard-shortcuts.js with the
+        # button loader (cook-share button.py).
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: cook-share
+            app.kubernetes.io/name: cook-share
+            app.kubernetes.io/controller: admin
+      toPorts:
+        - ports:
+            - port: "9080"
+              protocol: TCP
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: homelab-mcp
+      toPorts:
+        - ports:
+            - port: "9081"
+              protocol: TCP
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchPattern: "*"
+    - toFQDNs:
+        - matchName: github.com
+      toPorts:
+        - ports:
+            - port: "22"
+              protocol: TCP

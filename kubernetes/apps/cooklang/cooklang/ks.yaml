@@ -1,0 +1,33 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: cooklang
+spec:
+  dependsOn:
+    - name: envoy-gateway
+      namespace: network
+    - name: external-secrets
+      namespace: external-secrets
+  # No HelmRelease health check: until 1Password item cooklang-gitops
+  # exists, the git-clone init container cannot pull and the pod waits
+  # (docs/apps/cooklang.md, "Before merge").
+  healthChecks:
+    - apiVersion: external-secrets.io/v1
+      kind: ExternalSecret
+      name: cooklang-deploy-key
+      namespace: cooklang
+  interval: 1h
+  path: ./kubernetes/apps/cooklang/cooklang/app
+  postBuild:
+    substituteFrom:
+      - name: cluster-secrets
+        kind: Secret
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  targetNamespace: cooklang
+  timeout: 10m

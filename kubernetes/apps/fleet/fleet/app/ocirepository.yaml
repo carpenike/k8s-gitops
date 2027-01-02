@@ -1,0 +1,19 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/source.toolkit.fluxcd.io/ocirepository_v1.json
+# app-template, as every other app here. Upstream ships its own chart
+# (charts/fleet), whose MySQL and Valkey sub-charts it calls dev/test only
+# and whose migration Job is a Helm hook. app-template keeps Fleet, MySQL
+# and Redis in the repo's usual shape, and the migration runs as an init
+# container (helmrelease.yaml).
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: fleet
+spec:
+  interval: 15m
+  layerSelector:
+    mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
+    operation: copy
+  ref:
+    tag: 5.3.0
+  url: oci://ghcr.io/bjw-s-labs/helm/app-template

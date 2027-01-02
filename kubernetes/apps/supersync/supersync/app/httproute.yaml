@@ -1,0 +1,63 @@
+---
+# Internal gateway only (LAN and tailnet); mikrotik-dns publishes it.
+#
+# Labelled app: SuperSync has no OIDC client, only its own passkeys, and the
+# Mac and phone apps call /api/sync with a bearer token, so the gateway's
+# Pocket ID login would answer them with a redirect they can't follow. The
+# ReferenceGrant lets pocket-id-exempt in namespace network select the route
+# (docs/platform/gateway-auth.md).
+#
+# Apps open /api/sync/ws?token=<sync token>. That token is long-lived and
+# gives full sync access, so the gateway must not log query strings
+# (EnvoyProxy `envoy`, telemetry.accessLog).
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: supersync
+  labels:
+    gateway.holthome.net/auth: app
+spec:
+  hostnames:
+    - supersync.${SECRET_DOMAIN}
+  parentRefs:
+    - name: envoy-internal
+      namespace: network
+  rules:
+    # Live updates. The server pings every 30 seconds.
+    - name: websocket
+      matches:
+        - path:
+            type: Exact
+            value: /api/sync/ws
+      timeouts:
+        request: 0s
+        backendRequest: 0s
+      backendRefs:
+        - name: supersync
+          port: 1900
+    # The server gives a large import up to 80 seconds.
+    - name: app
+      matches:
+        - path:
+            type: PathPrefix
+            value: /
+      timeouts:
+        request: 85s
+        backendRequest: 85s
+      backendRefs:
+        - name: supersync
+          port: 1900
+---
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata:
+  name: supersync-gateway-auth
+spec:
+  from:
+    - group: gateway.envoyproxy.io
+      kind: SecurityPolicy
+      namespace: network
+  to:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: supersync

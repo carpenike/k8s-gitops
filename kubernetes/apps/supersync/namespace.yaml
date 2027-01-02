@@ -1,0 +1,14 @@
+---
+# SuperSync, the sync server for the Super Productivity to-do app
+# (packages/super-sync-server in super-productivity/super-productivity). Its
+# state is database supersync in postgres17; the pod keeps nothing on disk.
+# The image runs as uid 1001 with no capabilities, so restricted fits.
+# See docs/apps/supersync.md.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: supersync
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted

@@ -1,0 +1,86 @@
+---
+# go2rtc's web UI and API, internal only, as Forge's Caddy vhost was. The
+# UI lists every stream, plays them, and its API can add sources, so it
+# keeps Forge's `admins` policy: SecurityPolicy go2rtc below replaces the
+# gateway's pocket-id policy for this route (mergeType unset, no auth
+# label) with the same login plus a `groups` check, as grocy's does for
+# `home`. Home Assistant does not use this route; it calls 10.30.0.35:1984
+# on VLAN 30. The name is still Forge's router record when this merges, so
+# the route takes no traffic until the cutover moves the name
+# (docs/apps/go2rtc.md).
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: go2rtc
+spec:
+  hostnames:
+    - go2rtc.${SECRET_DOMAIN}
+  parentRefs:
+    - name: envoy-internal
+      namespace: network
+  rules:
+    # The UI's players hold a websocket open (/api/ws).
+    - name: app
+      timeouts:
+        request: 0s
+        backendRequest: 0s
+      backendRefs:
+        - name: go2rtc
+          port: 1984
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/gateway.envoyproxy.io/securitypolicy_v1alpha1.json
+# Pocket ID login (the gateway's client, Secret go2rtc-oidc) and only an ID
+# token whose `groups` claim holds `admins`, as Forge's caddy-security
+# `admin` policy required. Own cookie names so they never collide with the
+# gateway policy's EG_HOST_* cookies. The callback
+# https://go2rtc.<domain>/oauth2/callback is covered by the envoy-gateway
+# client's wildcard (docs/platform/gateway-auth.md).
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: go2rtc
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: go2rtc
+  oidc:
+    provider:
+      issuer: https://id.${SECRET_DOMAIN}
+    clientIDRef:
+      name: go2rtc-oidc
+    clientSecret:
+      name: go2rtc-oidc
+    scopes:
+      - openid
+      - profile
+      - email
+      - groups
+    cookieNames:
+      accessToken: EG_GO2RTC_ACCESS_TOKEN
+      idToken: EG_GO2RTC_ID_TOKEN
+    cookieConfig:
+      sameSite: Lax
+    forwardIDToken:
+      header: X-Go2rtc-Id-Token
+  jwt:
+    providers:
+      - name: pocket-id
+        issuer: https://id.${SECRET_DOMAIN}
+        remoteJWKS:
+          uri: https://id.${SECRET_DOMAIN}/.well-known/jwks.json
+        extractFrom:
+          headers:
+            - name: X-Go2rtc-Id-Token
+  authorization:
+    defaultAction: Deny
+    rules:
+      - name: admins-group
+        action: Allow
+        principal:
+          jwt:
+            provider: pocket-id
+            claims:
+              - name: groups
+                valueType: StringArray
+                values: ["admins"]

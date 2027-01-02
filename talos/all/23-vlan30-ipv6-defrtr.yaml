@@ -1,0 +1,13 @@
+---
+# VLAN 30 receives IPv6 router advertisements from the same router as
+# the LAN. That installed a second, equal-metric IPv6 default route on
+# ens1f0.30, and containerd sourced egress to GitHub from the VLAN 30
+# address. Those transfers were slow and lossy. Keep RA and SLAAC on
+# VLAN 30, and keep IPv4 as it is; only ignore the advertised default
+# route so IPv6 egress uses lan0 (ens1f0). The key uses slashes with the
+# real interface name, which is how SysctlConfig writes a dotted VLAN
+# name (see the Talos v1.14 SysctlConfig example).
+apiVersion: v1alpha1
+kind: SysctlConfig
+params:
+  net/ipv6/conf/ens1f0.30/accept_ra_defrtr: "0"

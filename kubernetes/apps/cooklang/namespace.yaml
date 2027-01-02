@@ -1,0 +1,14 @@
+---
+# Cooklang: the household recipe server (CookCLI `cook server`), moved from
+# Forge (hosts/forge/services/cooklang.nix in carpenike/nix-config). Recipes
+# come from carpenike/recipes by git-sync, read-only. Both containers run as
+# non-root with no capabilities, so restricted fits.
+# See docs/apps/cooklang.md.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: cooklang
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
