@@ -77,7 +77,7 @@ spec:
               # input is on. The floating tag moves on every rebuild build;
               # Renovate re-pins the digest (docs/apps/hermes.md "Updating the
               # images").
-              tag: v0.23.4@sha256:66e980a90cc35c12148f050a322001422e3f50611a8d4b7052201b6cad7eabbb
+              tag: v0.23.6@sha256:9b6781635c7b29b68c0997730d626b285264008adacaeb3c92c2a49c9f210f52
             # The image's entrypoint bootstraps $HERMES_HOME (seeding config
             # and bundled skills), then runs an executable first argument
             # as-is (docker/main-wrapper.sh). Only the keys git owns are set;
@@ -1659,7 +1659,7 @@ spec:
               # Built from images/hermes-screen by hermes-screen-image.yaml.
               # Floating tag, digest re-pinned by Renovate (docs/apps/hermes.md).
               # This digest is rebuild's build of fa505ea (cua-driver 0.63.1).
-              tag: v0.23.4@sha256:fde55ba0887539c2fb74ea5cebd413d45fc9dd9acc2544aa4a627e46713d2cdd
+              tag: v0.23.6@sha256:7b647bf056bafe7550ecb1f050eabe96991f2b0daee6151dc7f3352ab16fa48c
             env:
               TZ: America/New_York
             probes:

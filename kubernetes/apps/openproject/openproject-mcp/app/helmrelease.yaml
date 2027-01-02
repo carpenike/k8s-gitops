@@ -30,7 +30,7 @@ spec:
               # Floating tag, digest re-pinned by Renovate. This digest is the
               # PR build of 6400370 (0.7.0-6400370): the alert relay holds
               # resolves for a quiet window and caps firing forwards per hour.
-              tag: 0.7.0@sha256:9770b3e6cfb236b8a82dc78acd18c693d2907382863650adb770f5db084de2f5
+              tag: 0.7.0@sha256:02113521fafe2c2bfd7130bc0a2a79348cd601f6e6a7d8d8f45e63d15373fd49
             env:
               OPENPROJECT_URL: http://openproject.openproject.svc.cluster.local:8080
               # Links the tools hand back, for Ryan to open.
