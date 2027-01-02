@@ -35,7 +35,7 @@ spec:
             image:
               repository: docker.io/emqx/emqx
               # renovate: datasource=docker depName=docker.io/emqx/emqx
-              tag: 6.3.3@sha256:54778dba62a5cbcb03ca381c9bceb3d8a87cab9e3da155ed3607d994454df900
+              tag: 6.3.4@sha256:3822631a3805bff8ce84ef14ff8191c49032182efaf8b0ec254ba4128d94dcd1
             env:
               TZ: America/New_York
               EMQX_NODE__NAME: emqx@127.0.0.1
